@@ -30,7 +30,7 @@
         <nav class="main-nav" aria-label="Навигация по разделам">
           <a href="#geopolitics">Политика</a>
           <a href="#economy">Индустрия</a>
-          <a href="#hangar">3D Техника</a>
+          <a href="./portal.html">Портал заявок</a>
           <a href="#connect">Подключение</a>
         </nav>
 
@@ -73,7 +73,7 @@
             </p>
 
             <div class="hero-cta">
-              <a href="#hangar" class="btn btn-primary">Смотреть 3D ангар техники</a>
+              <a href="./portal.html" class="btn btn-primary">Политический портал</a>
               <button type="button" class="btn btn-ghost copy-ip-btn" data-ip="play.vordex-polit.ru">
                 <span class="mono">play.vordex-polit.ru</span>
                 <span class="copy-tag">Копировать</span>
@@ -225,90 +225,6 @@
         </div>
       </section>
 
-      <!-- 3D HANGAR SHOWCASE -->
-      <section id="hangar" class="section hangar-section">
-        <div class="container">
-          <div class="section-head">
-            <div>
-              <h2>Интерактивный 3D-ангар вооружения</h2>
-              <p>
-                Осмотрите ключевые образцы боевой техники сервера в реальном 3D: крутите камеру
-                мышкой, приближайте колёсиком, включайте режим чертежа или боевую анимацию систем.
-              </p>
-            </div>
-          </div>
-
-          <div class="hangar-grid">
-            <div class="hangar-stage-wrap card">
-              <canvas id="hangar-canvas" aria-label="Интерактивный 3D-просмотрщик техники"></canvas>
-
-              <div class="stage-hud-top">
-                <span id="stage-unit-code" class="mono unit-tag">UNIT-01 // MBT</span>
-                <div class="stage-controls" role="toolbar" aria-label="Управление 3D-сценой">
-                  <button type="button" id="toggle-rotate" class="ctrl-btn is-active">
-                    Авто-облёт
-                  </button>
-                  <button type="button" id="toggle-combat" class="ctrl-btn is-active">
-                    Боевой ход
-                  </button>
-                  <button type="button" id="toggle-wireframe" class="ctrl-btn">
-                    Чертёж
-                  </button>
-                  <button type="button" id="reset-camera" class="ctrl-btn">
-                    Сброс камеры
-                  </button>
-                </div>
-              </div>
-
-              <div class="stage-hud-bottom">
-                <span class="mono">ЛКМ — вращение · Колёсико — масштаб</span>
-                <span id="stage-factory-badge" class="mono text-amber">Завод техники</span>
-              </div>
-            </div>
-
-            <aside class="hangar-sidebar">
-              <div class="unit-selector" role="tablist" aria-label="Выбор боевой машины">
-                <button type="button" class="unit-tab is-active" data-unit="m1a2" role="tab">
-                  <span class="unit-tab-name">M1A2 Abrams</span>
-                  <span class="unit-tab-meta">ОБТ · 480 PC</span>
-                </button>
-                <button type="button" class="unit-tab" data-unit="ah64" role="tab">
-                  <span class="unit-tab-name">AH-64 Apache</span>
-                  <span class="unit-tab-meta">Вертолёт · 620 PC</span>
-                </button>
-                <button type="button" class="unit-tab" data-unit="himars" role="tab">
-                  <span class="unit-tab-name">M142 HIMARS</span>
-                  <span class="unit-tab-meta">РСЗО · 540 PC</span>
-                </button>
-                <button type="button" class="unit-tab" data-unit="btr4" role="tab">
-                  <span class="unit-tab-name">БТР-4</span>
-                  <span class="unit-tab-meta">БМП 8×8 · 310 PC</span>
-                </button>
-              </div>
-
-              <div class="card unit-dossier">
-                <div class="dossier-head">
-                  <div>
-                    <h3 id="unit-name">M1A2 Abrams</h3>
-                    <p id="unit-role" class="unit-role">Основной боевой танк</p>
-                  </div>
-                  <span id="unit-pack" class="badge">Superb Warfare</span>
-                </div>
-
-                <p id="unit-summary" class="dossier-summary"></p>
-
-                <div class="dossier-specs" id="unit-specs"></div>
-
-                <div class="dossier-armament">
-                  <span class="spec-label">Вооружение</span>
-                  <p id="unit-armament" class="mono"></p>
-                </div>
-              </div>
-            </aside>
-          </div>
-        </div>
-      </section>
-
       <!-- CONNECT / MODPACK -->
       <section id="connect" class="section section-alt">
         <div class="container">
@@ -344,7 +260,7 @@
               <button type="button" class="btn btn-primary full-btn copy-ip-btn" data-ip="play.vordex-polit.ru">
                 Скопировать IP-адрес
               </button>
-              <a href="#hangar" class="btn btn-ghost full-btn">Изучить технику в 3D</a>
+              <a href="./portal.html" class="btn btn-ghost full-btn">Подать заявку (Держава / Пресса)</a>
               <p class="panel-note">
                 Поддерживаются голосования за мир, клановая дипломатия и совместные военные операции.
               </p>
@@ -366,7 +282,7 @@
         <div class="footer-links mono">
           <a href="#geopolitics">Политика</a>
           <a href="#economy">Индустрия</a>
-          <a href="#hangar">3D Ангар</a>
+          <a href="./portal.html">Портал</a>
           <a href="#connect">Играть</a>
         </div>
       </div>
