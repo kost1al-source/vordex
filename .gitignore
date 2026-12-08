@@ -1,0 +1,26 @@
+# Gradle / Forge
+.gradle/
+build/
+run/
+out/
+logs/
+*.jar
+
+# IDE
+.idea/
+.vscode/
+*.iml
+
+# Node / Website
+website/node_modules/
+website/dist/
+
+# Python / Discord bot runtime
+__pycache__/
+*.pyc
+discord_setup/bot_config.json
+discord_setup/submissions.json
+.env
+
+# Large local worldgen workspace
+worldgen_8k/

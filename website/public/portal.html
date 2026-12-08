@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VORDEX — Политический портал</title>
+  <style>
+    :root {
+      --bg: #0e121b;
+      --card: #161c29;
+      --inner: #101521;
+      --border: #2a3449;
+      --gold: #e5b84b;
+      --gold-dim: #8c6b28;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --ok: #22c55e;
+      --err: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: radial-gradient(circle at top, #1b2438 0%, var(--bg) 60%);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 28px 16px;
+    }
+    .wrap { max-width: 760px; margin: 0 auto; }
+    .header {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 12px; margin-bottom: 20px;
+      padding-bottom: 14px; border-bottom: 1px solid var(--border);
+    }
+    .brand h1 { margin: 0; font-size: 24px; color: var(--gold); letter-spacing: 0.5px; }
+    .brand p { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
+    .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 18px; }
+    .tab {
+      background: var(--card); color: var(--muted); border: 1px solid var(--border);
+      padding: 10px 16px; border-radius: 8px; cursor: pointer; font-weight: 600;
+      transition: 0.15s;
+    }
+    .tab:hover { border-color: var(--gold-dim); color: var(--text); }
+    .tab.active {
+      background: linear-gradient(180deg, #4b3915 0%, #31250d 100%);
+      border-color: var(--gold); color: #fff4d2;
+    }
+    .card {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 12px; padding: 22px; box-shadow: 0 12px 32px rgba(0,0,0,0.35);
+    }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    @media (max-width: 600px) { .grid { grid-template-columns: 1fr; } }
+    .field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
+    label { font-size: 13px; color: var(--muted); font-weight: 600; }
+    input, textarea, select {
+      background: var(--inner); color: var(--text); border: 1px solid var(--border);
+      border-radius: 8px; padding: 10px 12px; font-size: 14px; font-family: inherit;
+      outline: none;
+    }
+    input:focus, textarea:focus, select:focus { border-color: var(--gold); }
+    textarea { min-height: 115px; resize: vertical; }
+    .btn {
+      width: 100%; padding: 12px 18px; border-radius: 8px; font-size: 15px;
+      font-weight: 700; cursor: pointer; border: 1px solid var(--gold);
+      background: linear-gradient(180deg, #7a5d20 0%, #5a4417 100%);
+      color: #fff4d2; transition: 0.15s;
+    }
+    .btn:hover { filter: brightness(1.1); }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .status {
+      margin-top: 14px; padding: 12px 14px; border-radius: 8px; font-size: 14px;
+      display: none;
+    }
+    .status.ok { display: block; background: rgba(34,197,94,0.12); border: 1px solid var(--ok); color: #bbf7d0; }
+    .status.err { display: block; background: rgba(239,68,68,0.12); border: 1px solid var(--err); color: #fecaca; }
+    .hidden { display: none; }
+    .api-bar {
+      margin-top: 18px; padding: 12px; border-radius: 8px;
+      background: var(--inner); border: 1px dashed var(--border);
+      font-size: 12px; color: var(--muted); display: flex; gap: 8px; align-items: center; flex-wrap: wrap;
+    }
+    .api-bar input { flex: 1; min-width: 220px; padding: 6px 10px; font-size: 12px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="header">
+      <div class="brand">
+        <h1>⚔️ VORDEX • ПОЛИТИЧЕСКИЙ ПОРТАЛ</h1>
+        <p>Подача заявок на регистрацию держав, мировую прессу и дипломатические ноты</p>
+      </div>
+    </div>
+
+    <div class="tabs">
+      <button class="tab active" data-tab="nation">🏛️ Регистрация державы</button>
+      <button class="tab" data-tab="press">📰 Мировая пресса</button>
+      <button class="tab" data-tab="diplomacy">🕊️ Дипломатия</button>
+    </div>
+
+    <div class="card">
+      <!-- ДЕРЖАВА -->
+      <form id="form-nation">
+        <div class="grid">
+          <div class="field">
+            <label>Название государства *</label>
+            <input name="name" required maxlength="40" placeholder="Например: Северная Федерация" />
+          </div>
+          <div class="field">
+            <label>Тег (2–5 символов) *</label>
+            <input name="tag" required maxlength="5" placeholder="FED" />
+          </div>
+        </div>
+        <div class="grid">
+          <div class="field">
+            <label>Discord-ник лидера *</label>
+            <input name="leader" required maxlength="40" placeholder="Kost1al" />
+          </div>
+          <div class="field">
+            <label>Столица / Координаты</label>
+            <input name="capital" maxlength="60" placeholder="г. Нордград (X: 1200, Z: -450)" />
+          </div>
+        </div>
+        <div class="grid">
+          <div class="field">
+            <label>Цвет державы</label>
+            <input name="color" type="color" value="#e5b84b" style="height: 40px; padding: 4px;" />
+          </div>
+          <div class="field">
+            <label>Ссылка на флаг (необязательно)</label>
+            <input name="flag_url" type="url" placeholder="https://..." />
+          </div>
+        </div>
+        <div class="field">
+          <label>Описание, идеология и цели страны *</label>
+          <textarea name="description" required maxlength="1500" placeholder="Кратко опишите вашу державу для реестра..."></textarea>
+        </div>
+        <button class="btn" type="submit">Отправить заявку на рассмотрение</button>
+      </form>
+
+      <!-- МИРОВАЯ ПРЕССА -->
+      <form id="form-press" class="hidden">
+        <div class="field">
+          <label>Заголовок статьи *</label>
+          <input name="title" required maxlength="100" placeholder="Подписан торговый пакт или открыт первый реактор!" />
+        </div>
+        <div class="grid">
+          <div class="field">
+            <label>Издание / Держава *</label>
+            <input name="nation" required maxlength="50" placeholder="Вестник Федерации" />
+          </div>
+          <div class="field">
+            <label>Автор (Discord) *</label>
+            <input name="author" required maxlength="40" placeholder="Ваш ник" />
+          </div>
+        </div>
+        <div class="field">
+          <label>Ссылка на скриншот (необязательно)</label>
+          <input name="image_url" type="url" placeholder="https://..." />
+        </div>
+        <div class="field">
+          <label>Текст статьи / новости *</label>
+          <textarea name="content" required maxlength="1800" placeholder="Полный текст новости для публикации в #мировая-пресса..."></textarea>
+        </div>
+        <button class="btn" type="submit">Отправить в редакцию (на одобрение)</button>
+      </form>
+
+      <!-- ДИПЛОМАТИЯ -->
+      <form id="form-diplomacy" class="hidden">
+        <div class="field">
+          <label>Тип дипломатической ноты *</label>
+          <select name="note_type">
+            <option value="Союз">🤝 Союз / Военный блок</option>
+            <option value="Торговый пакт">💰 Торговый пакт</option>
+            <option value="Мирный договор">🕊️ Мирный договор</option>
+            <option value="Ультиматум">⚠️ Ультиматум</option>
+            <option value="Объявление войны">⚔️ Объявление войны</option>
+          </select>
+        </div>
+        <div class="grid">
+          <div class="field">
+            <label>От державы *</label>
+            <input name="from_nation" required maxlength="40" placeholder="Ваша страна" />
+          </div>
+          <div class="field">
+            <label>Кому адресовано *</label>
+            <input name="to_nation" required maxlength="40" placeholder="Страна-адресат / Всем" />
+          </div>
+        </div>
+        <div class="field">
+          <label>Представитель (Discord) *</label>
+          <input name="author" required maxlength="40" placeholder="Ваш ник" />
+        </div>
+        <div class="field">
+          <label>Текст заявления / условия *</label>
+          <textarea name="content" required maxlength="1800" placeholder="Официальные условия договора, ультиматума или объявления войны..."></textarea>
+        </div>
+        <button class="btn" type="submit">Отправить ноту на утверждение</button>
+      </form>
+
+      <div id="status" class="status"></div>
+    </div>
+
+    <div class="api-bar">
+      <span>🔗 Адрес сервера бота:</span>
+      <input id="api-url" type="url" placeholder="https://твой-бот.onrender.com" />
+    </div>
+  </div>
+
+  <script>
+    // Замени этот адрес на публичный URL своего захощенного бота (Render / Railway / Koyeb / VPS)
+    const DEFAULT_API_URL = "http://localhost:8080";
+    const apiInput = document.getElementById("api-url");
+    apiInput.value = localStorage.getItem("vordex_api_url") || DEFAULT_API_URL;
+    apiInput.addEventListener("change", () => {
+      localStorage.setItem("vordex_api_url", apiInput.value.trim().replace(/\/+$/, ""));
+    });
+
+    const statusEl = document.getElementById("status");
+    const forms = {
+      nation: document.getElementById("form-nation"),
+      press: document.getElementById("form-press"),
+      diplomacy: document.getElementById("form-diplomacy"),
+    };
+
+    document.querySelectorAll(".tab").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".tab").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        const target = btn.dataset.tab;
+        Object.entries(forms).forEach(([k, f]) => f.classList.toggle("hidden", k !== target));
+        statusEl.className = "status";
+      });
+    });
+
+    Object.entries(forms).forEach(([type, form]) => {
+      form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const submitBtn = form.querySelector("button[type='submit']");
+        submitBtn.disabled = true;
+        statusEl.className = "status";
+
+        const data = Object.fromEntries(new FormData(form).entries());
+        data.type = type;
+        const baseUrl = (apiInput.value.trim() || DEFAULT_API_URL).replace(/\/+$/, "");
+
+        try {
+          const res = await fetch(`${baseUrl}/api/submit`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(data),
+          });
+          const json = await res.json();
+          if (res.ok && json.ok) {
+            statusEl.textContent = `✅ Заявка #${json.id} отправлена администрации! После одобрения она появится в Discord.`;
+            statusEl.className = "status ok";
+            form.reset();
+          } else {
+            throw new Error(json.error || `HTTP ${res.status}`);
+          }
+        } catch (err) {
+          statusEl.textContent = `❌ Не удалось отправить заявку (${err.message}). Проверь, что бот запущен и указан верный URL.`;
+          statusEl.className = "status err";
+        } finally {
+          submitBtn.disabled = false;
+        }
+      });
+    });
+  </script>
+</body>
+</html>
