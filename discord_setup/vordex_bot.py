@@ -155,6 +155,36 @@ async def ensure_admin_requests_channel(guild: discord.Guild):
         return None
 
 
+class AcceptRulesView(discord.ui.View):
+    def __init__(self):
+        super().__init__(timeout=None)
+
+    @discord.ui.button(
+        label="✅ Ознакомился с правилами (Получить роль Игрок)",
+        style=discord.ButtonStyle.success,
+        custom_id="vordex_accept_rules"
+    )
+    async def accept_rules(self, interaction: discord.Interaction, button: discord.ui.Button):
+        guild = interaction.guild
+        if guild is None:
+            return
+        role = find_role(guild, "игрок")
+        if role is None:
+            await interaction.response.send_message("❌ Роль `🪖 Игрок` не найдена. Обратись к администрации.", ephemeral=True)
+            return
+        member = interaction.user
+        if isinstance(member, discord.Member):
+            if role in member.roles:
+                await interaction.response.send_message("✅ У тебя уже есть роль **🪖 Игрок**!", ephemeral=True)
+                return
+            try:
+                await member.add_roles(role, reason="Принял правила сервера VORDEX")
+                await interaction.response.send_message("🎉 Правила приняты! Выдана роль **🪖 Игрок**.", ephemeral=True)
+                await send_log(guild, f"✅ **{member}** (`{member.id}`) принял правила и получил роль {role.name}.")
+            except Exception as e:
+                await interaction.response.send_message(f"❌ Не удалось выдать роль: {e}", ephemeral=True)
+
+
 def make_submission_view(sub_id: str, disabled: bool = False) -> discord.ui.View:
     view = discord.ui.View(timeout=None)
     view.add_item(discord.ui.Button(
