@@ -2,6 +2,7 @@ package com.politmod;
 
 import com.mojang.logging.LogUtils;
 import com.politmod.config.PolitConfig;
+import com.politmod.item.ModItems;
 import com.politmod.network.ModNetwork;
 import net.minecraftforge.common.world.ForgeChunkManager;
 import net.minecraftforge.fml.common.Mod;
@@ -19,6 +20,7 @@ public class PolitMod {
     public static final Logger LOGGER = LogUtils.getLogger();
 
     public PolitMod(FMLJavaModLoadingContext context) {
+        ModItems.register(context.getModEventBus());
         context.getModEventBus().addListener(this::commonSetup);
         context.registerConfig(ModConfig.Type.COMMON, PolitConfig.SPEC);
     }

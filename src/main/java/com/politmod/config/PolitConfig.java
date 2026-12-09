@@ -50,6 +50,12 @@ public final class PolitConfig {
     public static final ForgeConfigSpec.IntValue SALVO_WINDOW_TICKS;
     public static final ForgeConfigSpec.IntValue SALVO_MAX_STACK;
 
+    public static final ForgeConfigSpec.ConfigValue<String> BOT_API_URL;
+    public static final ForgeConfigSpec.IntValue WAR_BATTLE_DURATION_MINUTES;
+    public static final ForgeConfigSpec.IntValue WAR_CHUNK_CAPTURE_SECONDS;
+    public static final ForgeConfigSpec.IntValue WAR_CAPITAL_CAPTURE_SECONDS;
+    public static final ForgeConfigSpec.IntValue WAR_CAPITAL_CAPTURE_RADIUS;
+
     static {
         BUILDER.push("nations");
         BASE_CLAIM_LIMIT = BUILDER
@@ -175,6 +181,24 @@ public final class PolitConfig {
         SALVO_MAX_STACK = BUILDER
                 .comment("Maximum number of salvo projectiles merged into one carrier entity.")
                 .defineInRange("salvoMaxStack", 16, 2, 64);
+        BUILDER.pop();
+
+        BUILDER.push("war");
+        BOT_API_URL = BUILDER
+                .comment("Base URL of the VORDEX Discord bot HTTP API (e.g. https://vordex-bot.onrender.com) for war sync & announcements.")
+                .define("botApiUrl", "");
+        WAR_BATTLE_DURATION_MINUTES = BUILDER
+                .comment("Default duration of a scheduled war battle window in minutes.")
+                .defineInRange("warBattleDurationMinutes", 120, 15, 720);
+        WAR_CHUNK_CAPTURE_SECONDS = BUILDER
+                .comment("Seconds required to capture a regular enemy chunk with the Capture Flag.")
+                .defineInRange("warChunkCaptureSeconds", 300, 10, 3600);
+        WAR_CAPITAL_CAPTURE_SECONDS = BUILDER
+                .comment("Seconds required to capture an enemy capital chunk (captures radius around it).")
+                .defineInRange("warCapitalCaptureSeconds", 1800, 30, 7200);
+        WAR_CAPITAL_CAPTURE_RADIUS = BUILDER
+                .comment("Chunk radius around a captured capital that also transfers to the attacker.")
+                .defineInRange("warCapitalCaptureRadius", 10, 1, 32);
         BUILDER.pop();
 
         SPEC = BUILDER.build();

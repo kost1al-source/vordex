@@ -20,7 +20,8 @@ public record AdminSyncData(
         int totalClaims,
         long myCoins,
         long myTreasury,
-        boolean hasNation
+        boolean hasNation,
+        String activeWarSummary
 ) {
     public void write(FriendlyByteBuf buf) {
         buf.writeVarInt(dayCycleSeconds);
@@ -38,6 +39,7 @@ public record AdminSyncData(
         buf.writeVarLong(myCoins);
         buf.writeVarLong(myTreasury);
         buf.writeBoolean(hasNation);
+        buf.writeUtf(activeWarSummary != null ? activeWarSummary : "", 128);
     }
 
     public static AdminSyncData read(FriendlyByteBuf buf) {
@@ -56,7 +58,8 @@ public record AdminSyncData(
                 buf.readVarInt(),
                 buf.readVarLong(),
                 buf.readVarLong(),
-                buf.readBoolean()
+                buf.readBoolean(),
+                buf.readUtf(128)
         );
     }
 }

@@ -26,7 +26,7 @@
       min-height: 100vh;
       padding: 28px 16px;
     }
-    .wrap { max-width: 820px; margin: 0 auto; }
+    .wrap { max-width: 840px; margin: 0 auto; }
     .header {
       display: flex; align-items: center; justify-content: space-between;
       flex-wrap: wrap; gap: 12px; margin-bottom: 16px;
@@ -74,7 +74,7 @@
       color: #fff4d2; transition: 0.15s;
     }
     .btn-full { width: 100%; padding: 12px 18px; font-size: 15px; }
-    .btn-sm { padding: 7px 12px; font-size: 13px; }
+    .btn-sm { padding: 7px 11px; font-size: 12px; }
     .btn-slate { background: var(--inner); border-color: var(--border); color: var(--text); }
     .btn-green { background: #14532d; border-color: var(--ok); color: #dcfce7; }
     .btn-red { background: #7f1d1d; border-color: var(--err); color: #fee2e2; }
@@ -95,6 +95,10 @@
       background: rgba(229,184,75,0.1); border: 1px solid var(--gold-dim);
       border-radius: 8px; padding: 12px; font-size: 13px; color: #fde68a; margin-bottom: 14px;
     }
+    .war-notice {
+      background: rgba(239,68,68,0.12); border: 1px solid var(--err);
+      border-radius: 8px; padding: 12px; font-size: 13px; color: #fecaca; margin-bottom: 14px;
+    }
     .api-bar {
       margin-top: 18px; padding: 12px; border-radius: 8px;
       background: var(--inner); border: 1px dashed var(--border);
@@ -108,12 +112,11 @@
     <div class="header">
       <div class="brand">
         <h1>⚔️ VORDEX • ПОЛИТИЧЕСКИЙ ПОРТАЛ</h1>
-        <p>Личный кабинет лидеров держав, мировая пресса, дипломатия и админ-панель</p>
+        <p>Кабинет лидеров стран, мировая пресса, дипломатия, объявление войн и админ-панель</p>
       </div>
       <a href="./index.html" class="btn btn-sm btn-slate" style="text-decoration:none;">← На главную</a>
     </div>
 
-    <!-- АВТОРИЗАЦИЯ -->
     <div class="auth-bar">
       <div id="auth-guest" class="auth-inputs">
         <input id="login-user" placeholder="Логин (выдаёт админ)" />
@@ -128,8 +131,7 @@
 
     <div class="tabs">
       <button class="tab active" data-tab="press">📰 Мировая пресса</button>
-      <button class="tab" data-tab="diplomacy">🕊️ Дипломатия</button>
-      <button class="tab" data-tab="nation">🏛️ Заявка на державу</button>
+      <button class="tab" data-tab="diplomacy">🕊️ Дипломатия и Война</button>
       <button class="tab hidden" id="tab-admin-btn" data-tab="admin">🔐 Админ-панель</button>
     </div>
 
@@ -164,14 +166,14 @@
         <button id="press-submit" class="btn btn-full" type="submit">Отправить на одобрение</button>
       </form>
 
-      <!-- ДИПЛОМАТИЯ -->
+      <!-- ДИПЛОМАТИЯ И ВОЙНА -->
       <form id="form-diplomacy" class="hidden">
         <div id="diplo-lock-notice" class="notice">
-          🔒 Чтобы отправлять дипломатические ноты, войди сверху под учёткой лидера страны.
+          🔒 Чтобы отправлять дипломатические ноты и объявлять войну, войди сверху под учёткой лидера страны.
         </div>
         <div class="field">
-          <label>Тип дипломатической ноты *</label>
-          <select name="note_type">
+          <label>Тип заявления *</label>
+          <select id="diplo-note-type" name="note_type">
             <option value="Союз">🤝 Союз / Военный блок</option>
             <option value="Торговый пакт">💰 Торговый пакт</option>
             <option value="Мирный договор">🕊️ Мирный договор</option>
@@ -179,60 +181,28 @@
             <option value="Объявление войны">⚔️ Объявление войны</option>
           </select>
         </div>
+        <div id="war-info-box" class="war-notice hidden">
+          ⚔️ <b>Оглашение войны:</b> после одобрения админом бот опубликует оправдание войны в <b>#новости</b>, отметит президента страны-цели и назначит битву на <b>следующий день в 18:00 по Чехии (Прага)</b> (длительность 2 часа).
+        </div>
         <div class="grid">
           <div class="field">
             <label>От державы</label>
             <input id="diplo-from" name="from_nation" readonly placeholder="Заполнится автоматически после входа" />
           </div>
           <div class="field">
-            <label>Кому адресовано *</label>
-            <input name="to_nation" required maxlength="40" placeholder="Страна-адресат / Всем" />
+            <label>Кому адресовано (название или тег) *</label>
+            <input name="to_nation" required maxlength="40" placeholder="Империя или EMP" />
           </div>
         </div>
+        <div id="casus-belli-wrap" class="field hidden">
+          <label>Оправдание войны (Casus Belli) *</label>
+          <input id="casus-belli-input" name="casus_belli" maxlength="300" placeholder="Например: Нарушение границ, ультиматум без ответа..." />
+        </div>
         <div class="field">
-          <label>Текст заявления / условия *</label>
+          <label>Полный текст заявления / условия *</label>
           <textarea name="content" required maxlength="1800" placeholder="Официальные условия договора, ультиматума или объявления войны..."></textarea>
         </div>
-        <button id="diplo-submit" class="btn btn-full" type="submit">Отправить ноту на одобрение</button>
-      </form>
-
-      <!-- РЕГИСТРАЦИЯ ДЕРЖАВЫ -->
-      <form id="form-nation" class="hidden">
-        <div class="grid">
-          <div class="field">
-            <label>Название государства *</label>
-            <input name="name" required maxlength="40" placeholder="Например: Северная Федерация" />
-          </div>
-          <div class="field">
-            <label>Тег (2–5 символов) *</label>
-            <input name="tag" required maxlength="5" placeholder="FED" />
-          </div>
-        </div>
-        <div class="grid">
-          <div class="field">
-            <label>Discord-ник лидера *</label>
-            <input name="leader" required maxlength="40" placeholder="Kost1al" />
-          </div>
-          <div class="field">
-            <label>Столица / Координаты</label>
-            <input name="capital" maxlength="60" placeholder="г. Нордград (X: 1200, Z: -450)" />
-          </div>
-        </div>
-        <div class="grid">
-          <div class="field">
-            <label>Цвет державы</label>
-            <input name="color" type="color" value="#e5b84b" style="height: 40px; padding: 4px;" />
-          </div>
-          <div class="field">
-            <label>Ссылка на флаг (необязательно)</label>
-            <input name="flag_url" type="url" placeholder="https://..." />
-          </div>
-        </div>
-        <div class="field">
-          <label>Описание, идеология и цели страны *</label>
-          <textarea name="description" required maxlength="1500" placeholder="Кратко опишите вашу державу для реестра..."></textarea>
-        </div>
-        <button class="btn btn-full" type="submit">Отправить заявку на регистрацию</button>
+        <button id="diplo-submit" class="btn btn-full" type="submit">Отправить на одобрение</button>
       </form>
 
       <!-- АДМИН-ПАНЕЛЬ -->
@@ -260,7 +230,7 @@
             </div>
           </div>
           <div class="field">
-            <label>Discord-ник лидера</label>
+            <label>Discord-ник президента (для пинга при войне)</label>
             <input name="discord_name" placeholder="Kost1al" />
           </div>
           <button class="btn" type="submit">Создать учётку</button>
@@ -268,13 +238,17 @@
 
         <hr style="border:0; border-top:1px solid var(--border); margin:20px 0;" />
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
-          <h3 style="margin:0; color:var(--gold);">👥 Выданные учётки лидеров</h3>
+          <h3 style="margin:0; color:var(--gold);">👥 Учётки лидеров</h3>
           <button id="refresh-admin-btn" class="btn btn-sm btn-slate" type="button">Обновить</button>
         </div>
         <div id="accounts-list"></div>
 
         <hr style="border:0; border-top:1px solid var(--border); margin:20px 0;" />
-        <h3 style="margin:0 0 10px; color:var(--gold);">📥 Ожидают одобрения (Объявления / Державы)</h3>
+        <h3 style="margin:0 0 10px; color:var(--gold);">⚔️ Запланированные и активные битвы</h3>
+        <div id="wars-list"></div>
+
+        <hr style="border:0; border-top:1px solid var(--border); margin:20px 0;" />
+        <h3 style="margin:0 0 10px; color:var(--gold);">📥 Ожидают одобрения</h3>
         <div id="submissions-list"></div>
       </div>
 
@@ -308,7 +282,6 @@
     const views = {
       press: document.getElementById("form-press"),
       diplomacy: document.getElementById("form-diplomacy"),
-      nation: document.getElementById("form-nation"),
       admin: document.getElementById("panel-admin"),
     };
 
@@ -322,6 +295,18 @@
     document.querySelectorAll(".tab").forEach(btn => {
       btn.addEventListener("click", () => switchTab(btn.dataset.tab));
     });
+
+    const noteTypeSel = document.getElementById("diplo-note-type");
+    const warBox = document.getElementById("war-info-box");
+    const cbWrap = document.getElementById("casus-belli-wrap");
+    const cbInput = document.getElementById("casus-belli-input");
+    function updateWarFields() {
+      const isWar = noteTypeSel.value === "Объявление войны";
+      warBox.classList.toggle("hidden", !isWar);
+      cbWrap.classList.toggle("hidden", !isWar);
+      cbInput.required = isWar;
+    }
+    noteTypeSel.addEventListener("change", updateWarFields);
 
     function updateAuthUI() {
       const guestEl = document.getElementById("auth-guest");
@@ -427,7 +412,7 @@
       switchTab("press");
     });
 
-    ["press", "diplomacy", "nation"].forEach((type) => {
+    ["press", "diplomacy"].forEach((type) => {
       const form = views[type];
       form.addEventListener("submit", async (e) => {
         e.preventDefault();
@@ -447,6 +432,7 @@
           if (res.ok && json.ok) {
             showStatus(`✅ Отправлено на одобрение (#${json.id})!`, true);
             form.reset();
+            updateWarFields();
             updateAuthUI();
           } else {
             showStatus("❌ " + (json.error || `HTTP ${res.status}`), false);
@@ -459,14 +445,14 @@
       });
     });
 
-    // === АДМИН-ПАНЕЛЬ ===
     async function loadAdminData() {
       if (!currentSession || currentSession.role !== "admin") return;
       const headers = { Authorization: `Bearer ${authToken}` };
 
-      const [accRes, subRes] = await Promise.all([
+      const [accRes, subRes, warRes] = await Promise.all([
         fetch(`${getApiUrl()}/api/admin/accounts`, { headers }),
         fetch(`${getApiUrl()}/api/admin/submissions`, { headers }),
+        fetch(`${getApiUrl()}/api/wars`),
       ]);
 
       const accJson = await accRes.json();
@@ -497,6 +483,44 @@
         });
       }
 
+      const warJson = await warRes.json();
+      const warsList = document.getElementById("wars-list");
+      warsList.innerHTML = "";
+      if (!warJson.wars?.length) {
+        warsList.innerHTML = `<p style="color:var(--muted); font-size:13px;">Активных или назначенных битв нет.</p>`;
+      } else {
+        warJson.wars.forEach(w => {
+          const div = document.createElement("div");
+          div.className = "list-item";
+          div.innerHTML = `
+            <div style="flex:1; min-width:220px;">
+              <h4>⚔️ ${w.attacker_name} vs ${w.defender_name} [${w.status.toUpperCase()}]</h4>
+              <p>Битва: <b>${w.prague_time}</b>\nОправдание: ${w.casus_belli || "—"}</p>
+            </div>
+            <div style="display:flex; gap:5px; flex-wrap:wrap;">
+              <button class="btn btn-sm btn-slate" data-act="shift_hours" data-h="-1">-1ч</button>
+              <button class="btn btn-sm btn-slate" data-act="shift_hours" data-h="1">+1ч</button>
+              <button class="btn btn-sm btn-slate" data-act="shift_hours" data-h="24">+1д</button>
+              <button class="btn btn-sm btn-green" data-act="start_now">▶ Сейчас</button>
+              <button class="btn btn-sm btn-red" data-act="finish">⏹ Стоп</button>
+            </div>
+          `;
+          div.querySelectorAll("button").forEach(b => {
+            b.addEventListener("click", async () => {
+              const res = await fetch(`${getApiUrl()}/api/admin/war`, {
+                method: "POST",
+                headers: { ...headers, "Content-Type": "application/json" },
+                body: JSON.stringify({ id: w.id, action: b.dataset.act, hours: Number(b.dataset.h || 0) }),
+              });
+              const j = await res.json();
+              showStatus((j.ok ? "✅ " : "❌ ") + (j.message || j.error), j.ok);
+              loadAdminData();
+            });
+          });
+          warsList.appendChild(div);
+        });
+      }
+
       const subJson = await subRes.json();
       const subList = document.getElementById("submissions-list");
       subList.innerHTML = "";
@@ -506,12 +530,12 @@
         subJson.submissions.forEach(s => {
           const div = document.createElement("div");
           div.className = "list-item";
-          const title = s.title || s.name || `${s.note_type}: ${s.from_nation} → ${s.to_nation}`;
-          const text = s.content || s.description || "";
+          const title = s.title || `${s.note_type}: ${s.from_nation} → ${s.to_nation}`;
+          const text = (s.casus_belli ? `Оправдание: ${s.casus_belli}\n` : "") + (s.content || "");
           div.innerHTML = `
             <div style="flex:1; min-width:220px;">
               <h4>[${s.type.toUpperCase()}] ${title}</h4>
-              <p>${text.slice(0, 240)}</p>
+              <p>${text.slice(0, 260)}</p>
             </div>
             <div style="display:flex; gap:6px;">
               <button class="btn btn-sm btn-green" type="button">✅ Одобрить</button>
@@ -549,7 +573,7 @@
       });
       const json = await res.json();
       if (res.ok && json.ok) {
-        showStatus(`✅ Учётка «${body.username}» создана! Можешь выдать лидеру логин «${body.username}» и пароль «${body.password}».`, true);
+        showStatus(`✅ Учётка «${body.username}» создана!`, true);
         form.reset();
         loadAdminData();
       } else {

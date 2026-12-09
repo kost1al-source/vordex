@@ -71,7 +71,7 @@ public class AdminScreen extends Screen {
     protected void init() {
         super.init();
         this.panelW = Math.min(468, this.width - 16);
-        this.panelH = Math.min(258, this.height - 18 - TOAST_GAP - TOAST_H);
+        this.panelH = Math.min(282, this.height - 18 - TOAST_GAP - TOAST_H);
         int totalH = this.panelH + TOAST_GAP + TOAST_H;
         this.panelX = (this.width - this.panelW) / 2;
         this.panelY = Math.max(6, (this.height - totalH) / 2);
@@ -206,6 +206,21 @@ public class AdminScreen extends Screen {
                 Component.translatable("politmod.admin.btn.give_treasury"),
                 data.hasNation() ? ButtonStyle.GOLD : ButtonStyle.SLATE,
                 b -> send("give_treasury", 1000, 0)));
+
+        // Полоса управления войнами внизу панели
+        int wy = panelY + panelH - 27;
+        addRenderableWidget(new AdminButton(panelX + panelW - 196, wy, 56, 16,
+                Component.translatable("politmod.admin.btn.war_start"), ButtonStyle.GREEN,
+                b -> send("war_start_latest", 0, 0)));
+        addRenderableWidget(new AdminButton(panelX + panelW - 137, wy, 36, 16,
+                Component.literal("-1ч"), ButtonStyle.SLATE,
+                b -> send("war_shift_latest", -1, 0)));
+        addRenderableWidget(new AdminButton(panelX + panelW - 98, wy, 36, 16,
+                Component.literal("+1ч"), ButtonStyle.SLATE,
+                b -> send("war_shift_latest", 1, 0)));
+        addRenderableWidget(new AdminButton(panelX + panelW - 59, wy, 48, 16,
+                Component.translatable("politmod.admin.btn.war_stop"), ButtonStyle.RED,
+                b -> send("war_finish_latest", 0, 0)));
     }
 
     private void send(String action, int intArg, double doubleArg) {
@@ -228,7 +243,7 @@ public class AdminScreen extends Screen {
 
         int pad = 10;
         int bodyY = panelY + HEADER_H + 8;
-        int bodyH = panelH - HEADER_H - 16;
+        int bodyH = panelH - HEADER_H - 42;
         int colGap = 8;
         int colW = (panelW - pad * 2 - colGap) / 2;
         int leftX = panelX + pad;
@@ -260,6 +275,14 @@ public class AdminScreen extends Screen {
                 ? Component.translatable("politmod.admin.treasury_val", data.myTreasury())
                 : Component.translatable("politmod.admin.no_nation");
         g.drawString(this.font, treStr, rx, bodyY + 151, COL_MUTED, false);
+
+        int wy = panelY + panelH - 27;
+        GuiPrimitives.fillRoundedRect(g, leftX, wy - 2, panelW - pad * 2, 20, 3, COL_CARD_BG);
+        GuiPrimitives.drawRoundedOutline(g, leftX, wy - 2, panelW - pad * 2, 20, 3, COL_BORDER);
+        String warTxt = (data.activeWarSummary() == null || data.activeWarSummary().isBlank())
+                ? Component.translatable("politmod.admin.war_none").getString()
+                : Component.translatable("politmod.admin.war_label", data.activeWarSummary()).getString();
+        g.drawString(this.font, warTxt, leftX + 8, wy + 4, COL_GOLD, false);
 
         renderToast(g);
         super.render(g, mouseX, mouseY, partialTick);

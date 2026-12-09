@@ -62,6 +62,8 @@ public final class PolitCommands {
                         .executes(PolitCommands::claimCurrentChunk))
                 .then(Commands.literal("unclaim")
                         .executes(PolitCommands::unclaimCurrentChunk))
+                .then(Commands.literal("setcapital")
+                        .executes(PolitCommands::setCapitalChunk))
                 .then(Commands.literal("leave")
                         .executes(PolitCommands::leaveNation))
                 .then(Commands.literal("kick")
@@ -118,6 +120,16 @@ public final class PolitCommands {
                 .then(Commands.literal("admin")
                         .requires(src -> src.hasPermission(2))
                         .executes(PolitCommands::openAdminMenu))
+                .then(Commands.literal("war")
+                        .requires(src -> src.hasPermission(2))
+                        .then(Commands.literal("start")
+                                .then(Commands.argument("attacker", StringArgumentType.word())
+                                        .then(Commands.argument("defender", StringArgumentType.word())
+                                                .executes(ctx -> adminStartWar(ctx, true)))))
+                        .then(Commands.literal("schedule")
+                                .then(Commands.argument("attacker", StringArgumentType.word())
+                                        .then(Commands.argument("defender", StringArgumentType.word())
+                                                .executes(ctx -> adminStartWar(ctx, false))))))
         );
 
         dispatcher.register(Commands.literal("admin")
@@ -173,6 +185,26 @@ public final class PolitCommands {
         ServerPlayer player = ctx.getSource().getPlayerOrException();
         ModNetwork.sendOpenAdminMenu(player);
         return 1;
+    }
+
+    private static int setCapitalChunk(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
+        ServerPlayer player = ctx.getSource().getPlayerOrException();
+        ActionResult res = NationSavedData.get(player.getServer())
+                .setCapital(player, player.serverLevel().dimension().location(), player.chunkPosition());
+        ModNetwork.sendSync(player, res);
+        return reply(ctx.getSource(), res);
+    }
+
+    private static int adminStartWar(CommandContext<CommandSourceStack> ctx, boolean now) {
+        String aStr = StringArgumentType.getString(ctx, "attacker");
+        String dStr = StringArgumentType.getString(ctx, "defender");
+        NationSavedData data = NationSavedData.get(ctx.getSource().getServer());
+        Nation a = data.findNationByNameOrTag(aStr);
+        Nation b = data.findNationByNameOrTag(dStr);
+        if (a == null || b == null) {
+            return reply(ctx.getSource(), ActionResult.fail("politmod.msg.nation_not_found", a == null ? aStr : dStr));
+        }
+        return reply(ctx.getSource(), data.createOrScheduleWar(ctx.getSource().getServer(), a, b, now));
     }
 
     private static int adminTickDay(CommandContext<CommandSourceStack> ctx) {

@@ -6,6 +6,7 @@ import com.politmod.data.Nation;
 import com.politmod.data.NationBuilding;
 import com.politmod.data.NationSavedData;
 import com.politmod.integration.MilitaryCatalog;
+import com.politmod.integration.WarBotBridge;
 import com.politmod.network.ModNetwork;
 import it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap;
 import net.minecraft.ChatFormatting;
@@ -21,6 +22,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraftforge.event.OnDatapackSyncEvent;
 import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.entity.living.LivingAttackEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.minecraftforge.event.level.BlockEvent;
@@ -48,6 +50,7 @@ public final class TerritoryProtectionHandler {
     private static int serverSecondTicker = 0;
     private static int economyCycleTicker = 0;
     private static int smelterCycleTicker = 0;
+    private static int warBotPollTicker = 0;
 
     static {
         LAST_CHUNK.defaultReturnValue(NO_CHUNK);
@@ -125,9 +128,33 @@ public final class TerritoryProtectionHandler {
         }
         NationSavedData data = NationSavedData.get(serverLevel.getServer());
         ResourceLocation dim = serverLevel.dimension().location();
-        event.getAffectedBlocks().removeIf(pos ->
-                data.getNationAt(dim, pos.getX() >> 4, pos.getZ() >> 4) != null
-        );
+        event.getAffectedBlocks().removeIf(pos -> {
+            Nation owner = data.getNationAt(dim, pos.getX() >> 4, pos.getZ() >> 4);
+            return owner != null && !data.isNationInActiveBattle(owner.getId());
+        });
+    }
+
+    @SubscribeEvent
+    public static void onLivingAttack(LivingAttackEvent event) {
+        if (!(event.getEntity() instanceof ServerPlayer victim)) {
+            return;
+        }
+        if (!(event.getSource().getEntity() instanceof ServerPlayer attacker) || attacker == victim) {
+            return;
+        }
+        ServerLevel level = victim.serverLevel();
+        NationSavedData data = NationSavedData.get(level.getServer());
+        Nation territoryOwner = data.getNationAt(level.dimension().location(), victim.getBlockX() >> 4, victim.getBlockZ() >> 4);
+        if (territoryOwner == null) {
+            return; // Вне приватов PvP свободно
+        }
+        Nation attNation = data.getNationByMember(attacker.getUUID());
+        Nation vicNation = data.getNationByMember(victim.getUUID());
+        if (attNation != null && vicNation != null && data.isWarBattleActiveBetween(attNation.getId(), vicNation.getId())) {
+            return; // Во время активной битвы PvP разрешено
+        }
+        event.setCanceled(true);
+        attacker.displayClientMessage(Component.translatable("politmod.msg.pvp_protected").withStyle(ChatFormatting.RED), true);
     }
 
     @SubscribeEvent
@@ -276,6 +303,13 @@ public final class TerritoryProtectionHandler {
                 ModNetwork.syncActiveUiViewers(server, data, paidNations);
             }
         }
+
+        data.tickWarBattles(server);
+        warBotPollTicker++;
+        if (warBotPollTicker >= 15) {
+            warBotPollTicker = 0;
+            WarBotBridge.pollWarsAsync(server);
+        }
     }
 
     @SubscribeEvent
@@ -284,7 +318,15 @@ public final class TerritoryProtectionHandler {
     }
 
     private static boolean isAllowed(Player player, Nation owner) {
-        return owner.isMember(player.getUUID()) || (player.hasPermissions(2) && player.isCreative());
+        if (owner.isMember(player.getUUID()) || (player.hasPermissions(2) && player.isCreative())) {
+            return true;
+        }
+        if (player instanceof ServerPlayer serverPlayer) {
+            NationSavedData data = NationSavedData.get(serverPlayer.getServer());
+            Nation playerNation = data.getNationByMember(player.getUUID());
+            return playerNation != null && data.isWarBattleActiveBetween(playerNation.getId(), owner.getId());
+        }
+        return false;
     }
 
     @Nullable

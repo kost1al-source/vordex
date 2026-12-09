@@ -3,18 +3,23 @@ package com.politmod.data;
 import com.politmod.config.PolitConfig;
 import com.politmod.integration.BuyerCatalog;
 import com.politmod.integration.MilitaryCatalog;
+import com.politmod.integration.WarBotBridge;
 import com.politmod.network.AdminSyncData;
 import com.politmod.network.PolitHudData;
 import com.politmod.network.PolitSyncData;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
+import net.minecraft.ChatFormatting;
+import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerBossEvent;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.BossEvent;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -46,7 +51,31 @@ public final class NationSavedData extends SavedData {
     private final Map<ResourceLocation, Long2ObjectOpenHashMap<UUID>> chunkToNationByDim = new HashMap<>();
     private final Map<UUID, List<PendingInvite>> invitesByTarget = new HashMap<>();
     private final Map<UUID, Long> playerCoins = new HashMap<>();
+    private final Map<String, WarRecord> warsById = new LinkedHashMap<>();
+    private final Map<ClaimKey, ActiveCapture> activeCaptures = new LinkedHashMap<>();
     private int dayCycleSecondsElapsed = 0;
+
+    private static final class ActiveCapture {
+        final ClaimKey chunkKey;
+        final UUID attackerNationId;
+        final UUID defenderNationId;
+        final BlockPos flagPos;
+        final boolean isCapital;
+        final int totalSeconds;
+        int remainingSeconds;
+        final ServerBossEvent bossBar;
+
+        ActiveCapture(ClaimKey chunkKey, UUID attackerNationId, UUID defenderNationId, BlockPos flagPos, boolean isCapital, int totalSeconds, ServerBossEvent bossBar) {
+            this.chunkKey = chunkKey;
+            this.attackerNationId = attackerNationId;
+            this.defenderNationId = defenderNationId;
+            this.flagPos = flagPos;
+            this.isCapital = isCapital;
+            this.totalSeconds = totalSeconds;
+            this.remainingSeconds = totalSeconds;
+            this.bossBar = bossBar;
+        }
+    }
 
     public NationSavedData() {
     }
@@ -89,6 +118,11 @@ public final class NationSavedData extends SavedData {
         }
 
         data.dayCycleSecondsElapsed = Math.max(0, root.getInt("DayCycleSeconds"));
+        ListTag warList = root.getList("Wars", Tag.TAG_COMPOUND);
+        for (int i = 0; i < warList.size(); i++) {
+            WarRecord war = WarRecord.fromNbt(warList.getCompound(i));
+            data.warsById.put(war.getId(), war);
+        }
         return data;
     }
 
@@ -118,6 +152,12 @@ public final class NationSavedData extends SavedData {
         }
         root.put("PlayerCoins", coinList);
         root.putInt("DayCycleSeconds", dayCycleSecondsElapsed);
+
+        ListTag warList = new ListTag();
+        for (WarRecord war : warsById.values()) {
+            warList.add(war.toNbt());
+        }
+        root.put("Wars", warList);
         return root;
     }
 
@@ -495,9 +535,30 @@ public final class NationSavedData extends SavedData {
         }
 
         nation.addClaim(key);
+        if (nation.getCapitalKey() == null) {
+            nation.setCapitalKey(key);
+        }
         putChunkClaim(dimension, chunkPos.x, chunkPos.z, nation.getId());
         setDirty();
         return ActionResult.ok("politmod.msg.chunk_claimed", chunkPos.x, chunkPos.z);
+    }
+
+    public ActionResult setCapital(ServerPlayer actor, ResourceLocation dimension, ChunkPos chunkPos) {
+        Nation nation = getNationByMember(actor.getUUID());
+        if (nation == null) {
+            return ActionResult.fail("politmod.msg.not_in_nation");
+        }
+        NationRole role = nation.getRole(actor.getUUID());
+        if (role == null || !role.canClaim()) {
+            return ActionResult.fail("politmod.msg.no_permission");
+        }
+        ClaimKey key = ClaimKey.of(dimension, chunkPos);
+        if (!nation.getClaims().contains(key)) {
+            return ActionResult.fail("politmod.msg.chunk_not_yours");
+        }
+        nation.setCapitalKey(key);
+        setDirty();
+        return ActionResult.ok("politmod.msg.capital_set", chunkPos.x, chunkPos.z);
     }
 
     public ActionResult unclaimChunk(ServerPlayer actor, ResourceLocation dimension, ChunkPos chunkPos) {
@@ -518,6 +579,9 @@ public final class NationSavedData extends SavedData {
 
         nation.removeClaim(key);
         removeChunkClaim(dimension, chunkPos.x, chunkPos.z);
+        if (key.equals(nation.getCapitalKey())) {
+            nation.setCapitalKey(nation.getClaims().isEmpty() ? null : nation.getClaims().iterator().next());
+        }
         setDirty();
         return ActionResult.ok("politmod.msg.chunk_unclaimed", chunkPos.x, chunkPos.z);
     }
@@ -1413,6 +1477,13 @@ public final class NationSavedData extends SavedData {
     public AdminSyncData buildAdminSnapshot(ServerPlayer player) {
         Nation own = getNationByMember(player.getUUID());
         int totalClaims = nationsById.values().stream().mapToInt(n -> n.getClaims().size()).sum();
+        WarRecord war = getFirstScheduledOrActiveWar();
+        String warSummary = "";
+        if (war != null) {
+            Nation a = nationsById.get(war.getNationA());
+            Nation b = nationsById.get(war.getNationB());
+            warSummary = (a != null ? a.getTag() : "?") + " vs " + (b != null ? b.getTag() : "?") + " [" + war.getStatus().name() + "]";
+        }
         return new AdminSyncData(
                 PolitConfig.RESOURCE_DAY_CYCLE_SECONDS.get(),
                 getDayCycleRemainingSeconds(),
@@ -1428,7 +1499,8 @@ public final class NationSavedData extends SavedData {
                 totalClaims,
                 getCoins(player.getUUID()),
                 own != null ? own.getTreasury() : 0L,
-                own != null
+                own != null,
+                warSummary
         );
     }
 
@@ -1545,10 +1617,334 @@ public final class NationSavedData extends SavedData {
                 setDirty();
                 return ActionResult.ok("politmod.msg.admin_treasury_given", delta);
             }
+            case "war_start_latest" -> {
+                WarRecord target = getFirstScheduledOrActiveWar();
+                if (target == null) return ActionResult.fail("politmod.msg.war_none");
+                long now = java.time.Instant.now().getEpochSecond();
+                long dur = Math.max(15, PolitConfig.WAR_BATTLE_DURATION_MINUTES.get()) * 60L;
+                target.setSchedule(now, now + dur, WarRecord.Status.ACTIVE);
+                setDirty();
+                broadcastWarStatus(server, target, "⚔ Битва запущена администратором!");
+                return ActionResult.ok("politmod.msg.war_started");
+            }
+            case "war_finish_latest" -> {
+                WarRecord target = getFirstScheduledOrActiveWar();
+                if (target == null) return ActionResult.fail("politmod.msg.war_none");
+                target.setStatus(WarRecord.Status.FINISHED);
+                clearCapturesForWar(target);
+                setDirty();
+                broadcastWarStatus(server, target, "🕊 Битва завершена администратором.");
+                return ActionResult.ok("politmod.msg.war_finished");
+            }
+            case "war_shift_latest" -> {
+                WarRecord target = getFirstScheduledOrActiveWar();
+                if (target == null) return ActionResult.fail("politmod.msg.war_none");
+                long shiftSec = (long) intArg * 3600L;
+                long dur = Math.max(15, PolitConfig.WAR_BATTLE_DURATION_MINUTES.get()) * 60L;
+                long newStart = target.getBattleStartEpochSec() + shiftSec;
+                target.setSchedule(newStart, newStart + dur, WarRecord.Status.SCHEDULED);
+                setDirty();
+                broadcastWarStatus(server, target, "🕒 Время битвы перенесено администратором на " + (intArg >= 0 ? "+" : "") + intArg + " ч.");
+                return ActionResult.ok("politmod.msg.war_shifted", intArg);
+            }
             default -> {
                 return ActionResult.fail("politmod.msg.admin_unknown_action");
             }
         }
+    }
+
+    @javax.annotation.Nullable
+    public WarRecord getFirstScheduledOrActiveWar() {
+        for (WarRecord w : warsById.values()) {
+            if (w.getStatus() == WarRecord.Status.ACTIVE) return w;
+        }
+        for (WarRecord w : warsById.values()) {
+            if (w.getStatus() == WarRecord.Status.SCHEDULED) return w;
+        }
+        return null;
+    }
+
+    public boolean isWarBattleActiveBetween(@javax.annotation.Nullable UUID nationA, @javax.annotation.Nullable UUID nationB) {
+        if (nationA == null || nationB == null || nationA.equals(nationB)) return false;
+        for (WarRecord w : warsById.values()) {
+            if (w.getStatus() == WarRecord.Status.ACTIVE && w.involvesBoth(nationA, nationB)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public boolean isNationInActiveBattle(@javax.annotation.Nullable UUID nationId) {
+        if (nationId == null) return false;
+        for (WarRecord w : warsById.values()) {
+            if (w.getStatus() == WarRecord.Status.ACTIVE && w.involves(nationId)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    @javax.annotation.Nullable
+    public Nation findNationByNameOrTag(String query) {
+        if (query == null || query.isBlank()) return null;
+        String q = query.trim().toLowerCase();
+        for (Nation n : nationsById.values()) {
+            String full = ("[" + n.getTag() + "] " + n.getName()).toLowerCase();
+            if (n.getName().equalsIgnoreCase(q) || n.getTag().equalsIgnoreCase(q) || full.equals(q)
+                    || (!n.getTag().isBlank() && q.contains("[" + n.getTag().toLowerCase() + "]"))) {
+                return n;
+            }
+        }
+        return null;
+    }
+
+    public void upsertSyncedWar(String id, String attackerName, String defenderName, long startSec, long endSec, String statusStr, String casusBelli) {
+        if (id == null || id.isBlank()) return;
+        Nation a = findNationByNameOrTag(attackerName);
+        Nation b = findNationByNameOrTag(defenderName);
+        if (a == null || b == null || a.getId().equals(b.getId())) return;
+        WarRecord.Status st = WarRecord.Status.fromName(statusStr);
+        WarRecord existing = warsById.get(id);
+        if (existing == null) {
+            warsById.put(id, new WarRecord(id, a.getId(), b.getId(), startSec, endSec, st, casusBelli));
+        } else {
+            existing.setSchedule(startSec, endSec, st);
+        }
+        setDirty();
+    }
+
+    public ActionResult createOrScheduleWar(MinecraftServer server, Nation attacker, Nation defender, boolean startNow) {
+        if (attacker.getId().equals(defender.getId())) {
+            return ActionResult.fail("politmod.msg.war_same_nation");
+        }
+        long now = java.time.Instant.now().getEpochSecond();
+        long dur = Math.max(15, PolitConfig.WAR_BATTLE_DURATION_MINUTES.get()) * 60L;
+        long startSec;
+        if (startNow) {
+            startSec = now;
+        } else {
+            java.time.ZoneId prague = java.time.ZoneId.of("Europe/Prague");
+            java.time.ZonedDateTime tomorrow18 = java.time.ZonedDateTime.now(prague)
+                    .plusDays(1)
+                    .withHour(18).withMinute(0).withSecond(0).withNano(0);
+            startSec = tomorrow18.toEpochSecond();
+        }
+        String id = UUID.randomUUID().toString().substring(0, 8);
+        WarRecord war = new WarRecord(id, attacker.getId(), defender.getId(), startSec, startSec + dur,
+                startNow ? WarRecord.Status.ACTIVE : WarRecord.Status.SCHEDULED, "Назначено администратором");
+        warsById.put(id, war);
+        setDirty();
+        broadcastWarStatus(server, war, startNow ? "⚔ Началась битва!" : "⚔ Назначена битва на завтра 18:00 (Прага)!");
+        return ActionResult.ok(startNow ? "politmod.msg.war_started" : "politmod.msg.war_scheduled");
+    }
+
+    public ActionResult startChunkCapture(ServerPlayer player, ServerLevel level, BlockPos pos) {
+        Nation attacker = getNationByMember(player.getUUID());
+        if (attacker == null) {
+            return ActionResult.fail("politmod.msg.not_in_nation");
+        }
+        ResourceLocation dim = level.dimension().location();
+        int cx = pos.getX() >> 4;
+        int cz = pos.getZ() >> 4;
+        ClaimKey key = new ClaimKey(dim, cx, cz);
+        Nation defender = getNationAt(dim, cx, cz);
+        if (defender == null) {
+            return ActionResult.fail("politmod.msg.capture_neutral");
+        }
+        if (defender.getId().equals(attacker.getId())) {
+            return ActionResult.fail("politmod.msg.capture_own");
+        }
+        if (!isWarBattleActiveBetween(attacker.getId(), defender.getId())) {
+            return ActionResult.fail("politmod.msg.capture_no_active_battle");
+        }
+        if (activeCaptures.containsKey(key)) {
+            return ActionResult.fail("politmod.msg.capture_already_running");
+        }
+
+        boolean isCapital = key.equals(defender.getCapitalKey());
+        int totalSec = isCapital
+                ? Math.max(30, PolitConfig.WAR_CAPITAL_CAPTURE_SECONDS.get())
+                : Math.max(10, PolitConfig.WAR_CHUNK_CAPTURE_SECONDS.get());
+
+        String titleStr = isCapital
+                ? "👑 ЗАХВАТ СТОЛИЦЫ [" + defender.getTag() + "] — " + formatTimer(totalSec)
+                : "⚔ Захват чанка [" + cx + ", " + cz + "] (" + defender.getTag() + ") — " + formatTimer(totalSec);
+        ServerBossEvent bar = new ServerBossEvent(
+                Component.literal(titleStr),
+                isCapital ? BossEvent.BossBarColor.RED : BossEvent.BossBarColor.YELLOW,
+                BossEvent.BossBarOverlay.PROGRESS
+        );
+        bar.setProgress(1.0F);
+        ActiveCapture cap = new ActiveCapture(key, attacker.getId(), defender.getId(), pos.immutable(), isCapital, totalSec, bar);
+        activeCaptures.put(key, cap);
+
+        Component warn = Component.literal("⚔ [" + attacker.getTag() + "] начал захват "
+                        + (isCapital ? "СТОЛИЦЫ" : "чанка [" + cx + ", " + cz + "]")
+                        + " державы [" + defender.getTag() + "]! Удерживайте точку " + (totalSec / 60) + " мин!")
+                .withStyle(ChatFormatting.GOLD);
+        broadcastToBothNations(level.getServer(), attacker.getId(), defender.getId(), warn);
+        WarBotBridge.sendDiscordWarNews("⚔ **" + attacker.getName() + "** начал захват "
+                + (isCapital ? "СТОЛИЦЫ" : "чанка `[" + cx + ", " + cz + "]`")
+                + " державы **" + defender.getName() + "**!");
+        return ActionResult.ok("politmod.msg.capture_started");
+    }
+
+    public void tickWarBattles(MinecraftServer server) {
+        long now = java.time.Instant.now().getEpochSecond();
+        boolean dirty = false;
+
+        for (WarRecord w : warsById.values()) {
+            if (w.getStatus() == WarRecord.Status.SCHEDULED && now >= w.getBattleStartEpochSec() && now < w.getBattleEndEpochSec()) {
+                w.setStatus(WarRecord.Status.ACTIVE);
+                dirty = true;
+                broadcastWarStatus(server, w, "⚔ БИТВА НАЧАЛАСЬ! Защита территорий воюющих стран снята!");
+            } else if (w.getStatus() == WarRecord.Status.ACTIVE && now >= w.getBattleEndEpochSec()) {
+                w.setStatus(WarRecord.Status.FINISHED);
+                clearCapturesForWar(w);
+                dirty = true;
+                broadcastWarStatus(server, w, "🕊 БИТВА ЗАВЕРШЕНА! Защита территорий восстановлена.");
+            }
+        }
+
+        if (!activeCaptures.isEmpty()) {
+            Iterator<Map.Entry<ClaimKey, ActiveCapture>> it = activeCaptures.entrySet().iterator();
+            while (it.hasNext()) {
+                ActiveCapture cap = it.next().getValue();
+                Nation attacker = nationsById.get(cap.attackerNationId);
+                Nation defender = nationsById.get(cap.defenderNationId);
+                if (attacker == null || defender == null || !isWarBattleActiveBetween(attacker.getId(), defender.getId())) {
+                    cap.bossBar.removeAllPlayers();
+                    it.remove();
+                    continue;
+                }
+
+                // Проверяем живых атакующих в радиусе 24 блоков от флага
+                int aliveAttackersNear = 0;
+                for (ServerPlayer p : server.getPlayerList().getPlayers()) {
+                    if (p.isAlive() && !p.isSpectator()
+                            && p.level().dimension().location().equals(cap.chunkKey.dimension())
+                            && attacker.isMember(p.getUUID())
+                            && p.blockPosition().distSqr(cap.flagPos) <= 24 * 24) {
+                        aliveAttackersNear++;
+                    }
+                    boolean showBar = attacker.isMember(p.getUUID()) || defender.isMember(p.getUUID());
+                    if (showBar) {
+                        cap.bossBar.addPlayer(p);
+                    } else {
+                        cap.bossBar.removePlayer(p);
+                    }
+                }
+
+                if (aliveAttackersNear == 0) {
+                    cap.bossBar.removeAllPlayers();
+                    it.remove();
+                    Component failMsg = Component.literal("🛡 Захват " + (cap.isCapital ? "столицы" : "чанка [" + cap.chunkKey.chunkX() + ", " + cap.chunkKey.chunkZ() + "]")
+                                    + " державы [" + defender.getTag() + "] СОРВАН! Защитники отбили точку.")
+                            .withStyle(ChatFormatting.GREEN);
+                    broadcastToBothNations(server, attacker.getId(), defender.getId(), failMsg);
+                    continue;
+                }
+
+                cap.remainingSeconds--;
+                String label = (cap.isCapital ? "👑 ЗАХВАТ СТОЛИЦЫ [" : "⚔ Захват чанка [")
+                        + defender.getTag() + "] — " + formatTimer(Math.max(0, cap.remainingSeconds));
+                cap.bossBar.setName(Component.literal(label));
+                cap.bossBar.setProgress(Math.max(0.0F, Math.min(1.0F, (float) cap.remainingSeconds / (float) cap.totalSeconds)));
+
+                if (cap.remainingSeconds <= 0) {
+                    cap.bossBar.removeAllPlayers();
+                    it.remove();
+                    completeChunkCapture(server, cap, attacker, defender);
+                    dirty = true;
+                }
+            }
+        }
+
+        if (dirty) {
+            setDirty();
+        }
+    }
+
+    private void completeChunkCapture(MinecraftServer server, ActiveCapture cap, Nation attacker, Nation defender) {
+        if (cap.isCapital) {
+            int radius = Math.max(1, PolitConfig.WAR_CAPITAL_CAPTURE_RADIUS.get());
+            int capX = cap.chunkKey.chunkX();
+            int capZ = cap.chunkKey.chunkZ();
+            ResourceLocation dim = cap.chunkKey.dimension();
+
+            List<ClaimKey> toTransfer = new ArrayList<>();
+            for (ClaimKey ck : defender.getClaims()) {
+                if (ck.dimension().equals(dim)
+                        && Math.abs(ck.chunkX() - capX) <= radius
+                        && Math.abs(ck.chunkZ() - capZ) <= radius) {
+                    toTransfer.add(ck);
+                }
+            }
+            for (ClaimKey ck : toTransfer) {
+                transferChunkOwnership(ck, defender, attacker);
+            }
+            defender.setCapitalKey(defender.getClaims().isEmpty() ? null : defender.getClaims().iterator().next());
+
+            Component msg = Component.literal("💥 СТОЛИЦА [" + defender.getTag() + "] ПАЛА! [" + attacker.getTag()
+                            + "] захватил " + toTransfer.size() + " чанков в радиусе " + radius + "!")
+                    .withStyle(ChatFormatting.RED, ChatFormatting.BOLD);
+            for (ServerPlayer p : server.getPlayerList().getPlayers()) {
+                p.sendSystemMessage(msg);
+            }
+            WarBotBridge.sendDiscordWarNews("💥 **СТОЛИЦА " + defender.getName() + " ПАЛА!** Держава **"
+                    + attacker.getName() + "** захватила **" + toTransfer.size() + " чанков** в радиусе " + radius + "!");
+        } else {
+            transferChunkOwnership(cap.chunkKey, defender, attacker);
+            Component msg = Component.literal("🚩 Чанк [" + cap.chunkKey.chunkX() + ", " + cap.chunkKey.chunkZ()
+                            + "] захвачен державой [" + attacker.getTag() + "]!")
+                    .withStyle(ChatFormatting.GOLD);
+            broadcastToBothNations(server, attacker.getId(), defender.getId(), msg);
+            WarBotBridge.sendDiscordWarNews("🚩 Держава **" + attacker.getName() + "** захватила чанк `["
+                    + cap.chunkKey.chunkX() + ", " + cap.chunkKey.chunkZ() + "]` у **" + defender.getName() + "**!");
+        }
+    }
+
+    private void transferChunkOwnership(ClaimKey key, Nation oldOwner, Nation newOwner) {
+        oldOwner.removeClaim(key);
+        newOwner.addClaim(key);
+        putChunkClaim(key.dimension(), key.chunkX(), key.chunkZ(), newOwner.getId());
+    }
+
+    private void clearCapturesForWar(WarRecord war) {
+        Iterator<Map.Entry<ClaimKey, ActiveCapture>> it = activeCaptures.entrySet().iterator();
+        while (it.hasNext()) {
+            ActiveCapture cap = it.next().getValue();
+            if (war.involvesBoth(cap.attackerNationId, cap.defenderNationId)) {
+                cap.bossBar.removeAllPlayers();
+                it.remove();
+            }
+        }
+    }
+
+    private void broadcastWarStatus(MinecraftServer server, WarRecord w, String prefix) {
+        Nation a = nationsById.get(w.getNationA());
+        Nation b = nationsById.get(w.getNationB());
+        String names = (a != null ? a.getName() : "?") + " vs " + (b != null ? b.getName() : "?");
+        Component msg = Component.literal(prefix + " (" + names + ")").withStyle(ChatFormatting.RED);
+        for (ServerPlayer p : server.getPlayerList().getPlayers()) {
+            p.sendSystemMessage(msg);
+        }
+        WarBotBridge.sendDiscordWarNews(prefix + " (**" + names + "**)");
+    }
+
+    private void broadcastToBothNations(MinecraftServer server, UUID idA, UUID idB, Component msg) {
+        for (ServerPlayer p : server.getPlayerList().getPlayers()) {
+            Nation n = getNationByMember(p.getUUID());
+            if (n != null && (n.getId().equals(idA) || n.getId().equals(idB))) {
+                p.sendSystemMessage(msg);
+            }
+        }
+    }
+
+    private static String formatTimer(int sec) {
+        int m = sec / 60;
+        int s = sec % 60;
+        return String.format(java.util.Locale.ROOT, "%02d:%02d", m, s);
     }
 
     private void pruneExpiredInvites() {

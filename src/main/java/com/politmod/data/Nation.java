@@ -169,10 +169,19 @@ public final class Nation {
     private int color;
     private byte[] flagPng = new byte[0];
     private UUID leaderId;
+
+    public ClaimKey getCapitalKey() {
+        return capitalKey;
+    }
+
+    public void setCapitalKey(ClaimKey capitalKey) {
+        this.capitalKey = capitalKey;
+    }
     private long treasury;
     private final Map<UUID, NationRole> members = new LinkedHashMap<>();
     private final Map<UUID, String> memberNames = new LinkedHashMap<>();
     private final Set<ClaimKey> claims = new LinkedHashSet<>();
+    private ClaimKey capitalKey;
     private final EnumSet<FactoryKind> builtFactories = EnumSet.noneOf(FactoryKind.class);
     private final EnumMap<NationBuilding, Integer> buildingLevels = new EnumMap<>(NationBuilding.class);
     private final EnumMap<CityResource, Integer> cityWarehouse = new EnumMap<>(CityResource.class);
@@ -711,6 +720,9 @@ public final class Nation {
         if (flagPng.length > 0) {
             root.putByteArray("FlagPng", flagPng);
         }
+        if (capitalKey != null) {
+            root.put("Capital", capitalKey.toNbt());
+        }
 
         return root;
     }
@@ -739,6 +751,11 @@ public final class Nation {
         ListTag claimList = root.getList("Claims", Tag.TAG_COMPOUND);
         for (int i = 0; i < claimList.size(); i++) {
             nation.claims.add(ClaimKey.fromNbt(claimList.getCompound(i)));
+        }
+        if (root.contains("Capital", Tag.TAG_COMPOUND)) {
+            nation.capitalKey = ClaimKey.fromNbt(root.getCompound("Capital"));
+        } else if (!nation.claims.isEmpty()) {
+            nation.capitalKey = nation.claims.iterator().next();
         }
 
         ListTag factoryList = root.getList("BuiltFactories", Tag.TAG_COMPOUND);
