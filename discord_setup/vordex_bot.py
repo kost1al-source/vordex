@@ -346,21 +346,22 @@ class AcceptRulesView(discord.ui.View):
         custom_id="vordex_accept_rules"
     )
     async def accept_rules(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await interaction.response.defer(ephemeral=True)
         guild = interaction.guild
         if guild is None:
             return
         role = find_role(guild, "игрок")
         if role is None:
-            await interaction.response.send_message("❌ Роль `🪖 Игрок` не найдена. Обратись к администрации.", ephemeral=True)
+            await interaction.followup.send("❌ Роль `🪖 Игрок` не найдена. Обратись к администрации.", ephemeral=True)
             return
         member = interaction.user
         if isinstance(member, discord.Member):
             if role in member.roles:
-                await interaction.response.send_message("✅ У тебя уже есть роль **🪖 Игрок**!", ephemeral=True)
+                await interaction.followup.send("✅ У тебя уже есть роль **🪖 Игрок**!", ephemeral=True)
                 return
             try:
                 await member.add_roles(role, reason="Принял правила сервера VORDEX")
-                await interaction.response.send_message("🎉 Правила приняты! Тебе выдана роль **🪖 Игрок** — все каналы открыты!", ephemeral=True)
+                await interaction.followup.send("🎉 Правила приняты! Тебе выдана роль **🪖 Игрок** — все каналы открыты!", ephemeral=True)
                 await send_log(guild, f"✅ **{member}** (`{member.id}`) принял правила и получил роль {role.name}.")
                 ch_welcome = find_channel(guild, "общалка")
                 if isinstance(ch_welcome, discord.TextChannel):
@@ -372,7 +373,7 @@ class AcceptRulesView(discord.ui.View):
                     emb.set_thumbnail(url=member.display_avatar.url)
                     await ch_welcome.send(embed=emb, allowed_mentions=discord.AllowedMentions.none())
             except Exception as e:
-                await interaction.response.send_message(f"❌ Не удалось выдать роль: {e}", ephemeral=True)
+                await interaction.followup.send(f"❌ Не удалось выдать роль: {e}", ephemeral=True)
 
 
 def make_submission_view(sub_id: str, disabled: bool = False) -> discord.ui.View:
