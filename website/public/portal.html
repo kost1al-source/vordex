@@ -583,6 +583,8 @@
     });
 
     document.getElementById("refresh-admin-btn").addEventListener("click", loadAdminData);
+    fetch(`${getApiUrl()}/health`).catch(() => {});
+    setInterval(() => fetch(`${getApiUrl()}/health`).catch(() => {}), 240000);
     restoreSession();
   </script>
 </body>

@@ -14,6 +14,7 @@ function showToast(message) {
 }
 
 // IP copy triggers
+fetch('https://vordex-khmn.onrender.com/health').catch(() => {});
 document.querySelectorAll('.copy-ip-btn').forEach((btn) => {
   btn.addEventListener('click', async () => {
     const ip = btn.getAttribute('data-ip') || 'play.vordex-polit.ru';
