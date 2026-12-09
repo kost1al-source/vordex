@@ -256,23 +256,11 @@
 
       <div id="status" class="status"></div>
     </div>
-
-    <div class="api-bar">
-      <span>🔗 Адрес сервера бота:</span>
-      <input id="api-url" type="url" placeholder="https://твой-бот.onrender.com" />
-    </div>
   </div>
 
   <script>
-    const DEFAULT_API_URL = "https://vordex-khmn.onrender.com";
-    const apiInput = document.getElementById("api-url");
-    const savedApi = localStorage.getItem("vordex_api_url");
-    apiInput.value = (!savedApi || savedApi.includes("localhost")) ? DEFAULT_API_URL : savedApi;
-    apiInput.addEventListener("change", () => {
-      localStorage.setItem("vordex_api_url", apiInput.value.trim().replace(/\/+$/, ""));
-    });
-
-    const getApiUrl = () => (apiInput.value.trim() || DEFAULT_API_URL).replace(/\/+$/, "");
+    const BOT_API_URL = "https://vordex-khmn.onrender.com";
+    const getApiUrl = () => BOT_API_URL;
     let authToken = localStorage.getItem("vordex_token") || "";
     let currentSession = null;
 

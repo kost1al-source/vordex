@@ -1,5 +1,6 @@
 import asyncio
 import hashlib
+import io
 import json
 import os
 import secrets
@@ -153,6 +154,76 @@ async def ensure_admin_requests_channel(guild: discord.Guild):
     except Exception as e:
         print(f"[!] Не удалось создать канал заявок: {e}")
         return None
+
+
+async def ensure_db_channel(guild: discord.Guild):
+    ch = find_channel(guild, "база-данных")
+    if ch is not None:
+        return ch
+    cat_admin = find_channel(guild, "администрация")
+    role_admin = find_role(guild, "админ")
+    role_owner = find_role(guild, "главнокомандующий")
+    overwrites = {guild.default_role: discord.PermissionOverwrite(view_channel=False)}
+    for r in (role_owner, role_admin):
+        if r is not None:
+            overwrites[r] = discord.PermissionOverwrite(view_channel=True, send_messages=False, read_message_history=True)
+    try:
+        return await guild.create_text_channel(
+            "📦・база-данных",
+            category=cat_admin if isinstance(cat_admin, discord.CategoryChannel) else None,
+            topic="Системная база учёток и войн (не удалять)",
+            overwrites=overwrites,
+            reason="VORDEX persistent DB channel"
+        )
+    except Exception as e:
+        print(f"[!] Не удалось создать канал базы данных: {e}")
+        return None
+
+
+async def sync_db_from_discord(guild: discord.Guild):
+    ch = await ensure_db_channel(guild)
+    if not isinstance(ch, discord.TextChannel):
+        return
+    try:
+        async for msg in ch.history(limit=10):
+            for att in msg.attachments:
+                if att.filename == "vordex_db.json":
+                    raw = await att.read()
+                    db = json.loads(raw.decode("utf-8"))
+                    if isinstance(db.get("accounts"), dict):
+                        save_json(ACCOUNTS_PATH, db["accounts"])
+                    if isinstance(db.get("wars"), dict):
+                        save_json(WARS_PATH, db["wars"])
+                    if isinstance(db.get("submissions"), dict):
+                        save_json(SUBMISSIONS_PATH, db["submissions"])
+                    print(f"[DB] Загружено из Discord: учёток={len(db.get('accounts', {}))}, войн={len(db.get('wars', {}))}")
+                    return
+    except Exception as e:
+        print(f"[DB] Ошибка загрузки из Discord: {e}")
+
+
+async def backup_db_to_discord(bot_ref: commands.Bot):
+    if not bot_ref.guilds:
+        return
+    ch = await ensure_db_channel(bot_ref.guilds[0])
+    if not isinstance(ch, discord.TextChannel):
+        return
+    db = {
+        "accounts": load_json(ACCOUNTS_PATH, {}),
+        "wars": load_json(WARS_PATH, {}),
+        "submissions": load_json(SUBMISSIONS_PATH, {}),
+    }
+    payload = json.dumps(db, indent=2, ensure_ascii=False).encode("utf-8")
+    try:
+        file = discord.File(io.BytesIO(payload), filename="vordex_db.json")
+        # Пробуем обновить последнее сообщение бота, чтобы не спамить в канал
+        async for msg in ch.history(limit=5):
+            if msg.author.id == bot_ref.user.id and msg.attachments:
+                await msg.edit(content=f"🔄 Обновлено: <t:{int(datetime.now(timezone.utc).timestamp())}:R>", attachments=[file])
+                return
+        await ch.send(content="📦 База данных VORDEX", file=file)
+    except Exception as e:
+        print(f"[DB] Ошибка сохранения в Discord: {e}")
 
 
 class AcceptRulesView(discord.ui.View):
@@ -377,7 +448,7 @@ def create_bot(enable_members: bool) -> commands.Bot:
                 return web.json_response({"ok": False, "error": "Invalid JSON"}, status=400, headers=cors)
 
             username = str(body.get("username", "")).strip()
-            password = str(body.get("password", ""))
+            password = str(body.get("password", "")).strip()
             if not username or not password:
                 return web.json_response({"ok": False, "error": "Введите логин и пароль"}, status=400, headers=cors)
 
@@ -390,12 +461,13 @@ def create_bot(enable_members: bool) -> commands.Bot:
                     return web.json_response({"ok": True, "role": "admin", "token": tok, "username": admin_user}, headers=cors)
 
             accounts = load_json(ACCOUNTS_PATH, {})
-            acc = accounts.get(username)
+            acc_key = next((k for k in accounts if k.lower() == username.lower()), None)
+            acc = accounts.get(acc_key) if acc_key else None
             if acc and verify_password(password, acc.get("password_hash", "")):
                 tok = secrets.token_urlsafe(24)
-                SESSIONS[tok] = {"role": "leader", "username": username}
+                SESSIONS[tok] = {"role": "leader", "username": acc_key}
                 safe_acc = {
-                    "username": username,
+                    "username": acc_key,
                     "nation_name": acc.get("nation_name", ""),
                     "nation_tag": acc.get("nation_tag", ""),
                     "discord_name": acc.get("discord_name", ""),
@@ -452,6 +524,7 @@ def create_bot(enable_members: bool) -> commands.Bot:
                 if username in accounts:
                     del accounts[username]
                     save_json(ACCOUNTS_PATH, accounts)
+                    await backup_db_to_discord(bot)
                 return web.json_response({"ok": True}, headers=cors)
 
             password = str(body.get("password", "")).strip()
@@ -469,6 +542,7 @@ def create_bot(enable_members: bool) -> commands.Bot:
                 "created_at": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M"),
             }
             save_json(ACCOUNTS_PATH, accounts)
+            await backup_db_to_discord(bot)
             return web.json_response({"ok": True}, headers=cors)
 
         async def handle_admin_submissions_get(request):
@@ -684,6 +758,7 @@ def create_bot(enable_members: bool) -> commands.Bot:
             bot.loop.create_task(start_http_api())
         for g in bot.guilds:
             await ensure_admin_requests_channel(g)
+            await sync_db_from_discord(g)
         print("==========================================")
         print(f"VORDEX Бот запущен: {bot.user}")
         print(f"Серверов: {len(bot.guilds)} | Members Intent: {'ВКЛ' if enable_members else 'ВЫКЛ'}")
