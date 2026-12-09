@@ -317,11 +317,24 @@ public final class NationSavedData extends SavedData {
         ResourceLocation dim = creator.serverLevel().dimension().location();
         ChunkPos pos = creator.chunkPosition();
         if (getNationIdAt(dim, pos.x, pos.z) == null) {
-            nation.addClaim(ClaimKey.of(dim, pos));
+            ClaimKey cap = ClaimKey.of(dim, pos);
+            nation.addClaim(cap);
+            nation.setCapitalKey(cap);
             putChunkClaim(dim, pos.x, pos.z, nationId);
         }
 
         setDirty();
+        Component portalLink = Component.literal("https://kost1al-source.github.io/vordex/portal.html")
+                .withStyle(style -> style
+                        .withColor(ChatFormatting.GOLD)
+                        .withUnderlined(true)
+                        .withClickEvent(new net.minecraft.network.chat.ClickEvent(
+                                net.minecraft.network.chat.ClickEvent.Action.OPEN_URL,
+                                "https://kost1al-source.github.io/vordex/portal.html"
+                        )));
+        creator.sendSystemMessage(Component.literal("🏛 Государство создано! Политический портал (пресса/дипломатия/война): ")
+                .withStyle(ChatFormatting.GREEN)
+                .append(portalLink));
         return ActionResult.ok("politmod.msg.nation_created", name, tag);
     }
 

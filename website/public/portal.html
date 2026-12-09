@@ -182,7 +182,7 @@
           </select>
         </div>
         <div id="war-info-box" class="war-notice hidden">
-          ⚔️ <b>Оглашение войны:</b> после одобрения админом бот опубликует оправдание войны в <b>#новости</b>, отметит президента страны-цели и назначит битву на <b>следующий день в 18:00 по Чехии (Прага)</b> (длительность 2 часа).
+          ⚔️ <b>Оглашение войны:</b> после одобрения админом бот опубликует оправдание войны в <b>#дипломатия</b>, отметит президента страны-цели и назначит битву на <b>следующий день в 18:00 по Чехии (Прага)</b> (длительность 2 часа).
         </div>
         <div class="grid">
           <div class="field">
@@ -190,8 +190,10 @@
             <input id="diplo-from" name="from_nation" readonly placeholder="Заполнится автоматически после входа" />
           </div>
           <div class="field">
-            <label>Кому адресовано (название или тег) *</label>
-            <input name="to_nation" required maxlength="40" placeholder="Империя или EMP" />
+            <label>Кому адресовано *</label>
+            <select id="diplo-to" name="to_nation" required>
+              <option value="">Загрузка стран...</option>
+            </select>
           </div>
         </div>
         <div id="casus-belli-wrap" class="field hidden">
@@ -307,7 +309,50 @@
       cbWrap.classList.toggle("hidden", !isWar);
       cbInput.required = isWar;
     }
-    noteTypeSel.addEventListener("change", updateWarFields);
+    noteTypeSel.addEventListener("change", () => {
+      updateWarFields();
+      loadNationsDropdown();
+    });
+
+    let cachedNations = [];
+    async function loadNationsDropdown() {
+      const sel = document.getElementById("diplo-to");
+      if (!sel) return;
+      try {
+        if (!cachedNations.length) {
+          const r = await fetch(`${getApiUrl()}/api/nations`);
+          if (r.ok) {
+            const j = await r.json();
+            cachedNations = j.nations || [];
+          }
+        }
+      } catch {}
+      const prev = sel.value;
+      const myLabel = (document.getElementById("diplo-from")?.value || "").trim();
+      const isWar = noteTypeSel.value === "Объявление войны";
+      sel.innerHTML = "";
+      if (!isWar) {
+        const allOpt = document.createElement("option");
+        allOpt.value = "Всем державам";
+        allOpt.textContent = "🌍 Всем державам";
+        sel.appendChild(allOpt);
+      } else {
+        const ph = document.createElement("option");
+        ph.value = "";
+        ph.textContent = "— Выберите страну-цель —";
+        sel.appendChild(ph);
+      }
+      cachedNations.forEach(n => {
+        if (myLabel && n.label === myLabel) return;
+        const opt = document.createElement("option");
+        opt.value = n.label;
+        opt.textContent = n.label;
+        sel.appendChild(opt);
+      });
+      if (prev && [...sel.options].some(o => o.value === prev)) {
+        sel.value = prev;
+      }
+    }
 
     function updateAuthUI() {
       const guestEl = document.getElementById("auth-guest");
@@ -395,6 +440,7 @@
           localStorage.setItem("vordex_token", authToken);
           currentSession = json;
           updateAuthUI();
+          loadNationsDropdown();
           showStatus("✅ Успешный вход!", true);
           if (json.role === "admin") switchTab("admin");
         } else {
@@ -576,6 +622,8 @@
       if (res.ok && json.ok) {
         showStatus(`✅ Учётка «${body.username}» создана!`, true);
         form.reset();
+        cachedNations = [];
+        loadNationsDropdown();
         loadAdminData();
       } else {
         showStatus("❌ " + (json.error || "Ошибка"), false);
@@ -585,7 +633,7 @@
     document.getElementById("refresh-admin-btn").addEventListener("click", loadAdminData);
     fetch(`${getApiUrl()}/health`).catch(() => {});
     setInterval(() => fetch(`${getApiUrl()}/health`).catch(() => {}), 240000);
-    restoreSession();
+    restoreSession().then(() => loadNationsDropdown());
   </script>
 </body>
 </html>

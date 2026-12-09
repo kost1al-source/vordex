@@ -241,7 +241,6 @@ def build_public_embed(sub: dict) -> discord.Embed:
 
 
 async def announce_war_in_news(guild: discord.Guild, war: dict, title_prefix: str = "⚔️ ОБЪЯВЛЕНИЕ ВОЙНЫ"):
-    news_ch = find_channel(guild, "новости")
     diplo_ch = find_channel(guild, "дипломатия")
     defender_mention = find_defender_mention(guild, war.get("defender_name", ""))
     ts = int(war.get("battle_start_ts", 0))
@@ -261,17 +260,16 @@ async def announce_war_in_news(guild: discord.Guild, war: dict, title_prefix: st
               "Захват чанка Флагом: **5 мин** | Столицы: **30 мин** (при захвате столицы — **радиус 10 чанков**!).",
         inline=False
     )
-    emb.set_footer(text=f"VORDEX • Военный трибунал | ID: {war.get('id')}")
+    emb.set_footer(text=f"VORDEX • Дипломатический вестник | ID: {war.get('id')}")
 
     allow_user_ping = discord.AllowedMentions(everyone=False, roles=False, users=True)
     content_msg = f"🚨 Внимание, {defender_mention}! Вашей державе объявлена война!"
 
-    for ch in (news_ch, diplo_ch):
-        if isinstance(ch, discord.TextChannel):
-            try:
-                await ch.send(content=content_msg, embed=emb, allowed_mentions=allow_user_ping)
-            except Exception as e:
-                print(f"[!] Ошибка публикации новости о войне в {ch.name}: {e}")
+    if isinstance(diplo_ch, discord.TextChannel):
+        try:
+            await diplo_ch.send(content=content_msg, embed=emb, allowed_mentions=allow_user_ping)
+        except Exception as e:
+            print(f"[!] Ошибка публикации новости о войне в {diplo_ch.name}: {e}")
 
 
 async def process_submission_decision(guild: discord.Guild, sub_id: str, approve: bool, actor_name: str):
@@ -296,11 +294,12 @@ async def process_submission_decision(guild: discord.Guild, sub_id: str, approve
 
     pub_embed = build_public_embed(sub)
     no_ping = discord.AllowedMentions.none()
-    if isinstance(target_ch, discord.TextChannel):
+    is_war_decl = (stype == "diplomacy" and sub.get("note_type") == "Объявление войны")
+    if isinstance(target_ch, discord.TextChannel) and not is_war_decl:
         await target_ch.send(embed=pub_embed, allowed_mentions=no_ping)
 
-    # Если это Объявление войны — назначаем битву на завтра 18:00 (Прага) и пингуем в #новости
-    if stype == "diplomacy" and sub.get("note_type") == "Объявление войны":
+    # Если это Объявление войны — назначаем битву на завтра 18:00 (Прага) и пингуем в #дипломатия
+    if is_war_decl:
         start_ts = next_day_18_prague_ts()
         war_id = uuid.uuid4().hex[:8]
         war = {
@@ -527,7 +526,7 @@ def create_bot(enable_members: bool) -> commands.Bot:
                 return web.json_response({"ok": False, "error": "Война не найдена"}, status=404, headers=cors)
 
             now_ts = int(datetime.now(timezone.utc).timestamp())
-            news_ch = find_channel(bot.guilds[0], "новости") if bot.guilds else None
+            diplo_ch = find_channel(bot.guilds[0], "дипломатия") if bot.guilds else None
 
             if action == "shift_hours":
                 delta = int(body.get("hours", 1)) * 3600
@@ -535,9 +534,9 @@ def create_bot(enable_members: bool) -> commands.Bot:
                 war["battle_end_ts"] = int(war["battle_start_ts"]) + 7200
                 war["status"] = "scheduled"
                 save_json(WARS_PATH, wars)
-                if isinstance(news_ch, discord.TextChannel):
+                if isinstance(diplo_ch, discord.TextChannel):
                     ts = war["battle_start_ts"]
-                    await news_ch.send(
+                    await diplo_ch.send(
                         f"🕒 **Перенос битвы ({war['attacker_name']} vs {war['defender_name']}):**\n"
                         f"Новое время: <t:{ts}:F> (`{format_prague(ts)}`)",
                         allowed_mentions=discord.AllowedMentions.none()
@@ -549,8 +548,8 @@ def create_bot(enable_members: bool) -> commands.Bot:
                 war["battle_end_ts"] = now_ts + 7200
                 war["status"] = "active"
                 save_json(WARS_PATH, wars)
-                if isinstance(news_ch, discord.TextChannel):
-                    await news_ch.send(
+                if isinstance(diplo_ch, discord.TextChannel):
+                    await diplo_ch.send(
                         f"⚔️ **БИТВА НАЧАЛАСЬ (досрочно):** {war['attacker_name']} vs {war['defender_name']}!\n"
                         f"Защита территорий воюющих сторон снята на 2 часа.",
                         allowed_mentions=discord.AllowedMentions.none()
@@ -560,8 +559,8 @@ def create_bot(enable_members: bool) -> commands.Bot:
             if action == "finish":
                 war["status"] = "finished"
                 save_json(WARS_PATH, wars)
-                if isinstance(news_ch, discord.TextChannel):
-                    await news_ch.send(
+                if isinstance(diplo_ch, discord.TextChannel):
+                    await diplo_ch.send(
                         f"🕊️ **БИТВА ЗАВЕРШЕНА:** {war['attacker_name']} vs {war['defender_name']}. Защита территорий восстановлена.",
                         allowed_mentions=discord.AllowedMentions.none()
                     )
@@ -570,18 +569,31 @@ def create_bot(enable_members: bool) -> commands.Bot:
             return web.json_response({"ok": False, "error": "Неизвестное действие"}, status=400, headers=cors)
 
         async def handle_war_event_from_mod(request):
-            """Принимает события о войнах и захватах напрямую от Minecraft-мода и публикует в #новости."""
+            """Принимает события о войнах и захватах напрямую от Minecraft-мода и публикует в #дипломатия."""
             try:
                 body = await request.json()
             except Exception:
                 return web.json_response({"ok": False}, status=400, headers=cors)
             if not bot.guilds:
                 return web.json_response({"ok": False}, status=503, headers=cors)
-            news_ch = find_channel(bot.guilds[0], "новости")
+            diplo_ch = find_channel(bot.guilds[0], "дипломатия")
             msg_text = str(body.get("message", "")).strip()
-            if msg_text and isinstance(news_ch, discord.TextChannel):
-                await news_ch.send(msg_text, allowed_mentions=discord.AllowedMentions.none())
+            if msg_text and isinstance(diplo_ch, discord.TextChannel):
+                await diplo_ch.send(msg_text, allowed_mentions=discord.AllowedMentions.none())
             return web.json_response({"ok": True}, headers=cors)
+
+        async def handle_nations_get(request):
+            accounts = load_json(ACCOUNTS_PATH, {})
+            nations = []
+            seen = set()
+            for v in accounts.values():
+                name = str(v.get("nation_name", "")).strip()
+                tag = str(v.get("nation_tag", "")).strip()
+                label = f"[{tag}] {name}" if tag else name
+                if name and label not in seen:
+                    seen.add(label)
+                    nations.append({"name": name, "tag": tag, "label": label})
+            return web.json_response({"ok": True, "nations": nations}, headers=cors)
 
         async def handle_submit(request):
             try:
@@ -640,12 +652,13 @@ def create_bot(enable_members: bool) -> commands.Bot:
 
             return web.json_response({"ok": True, "id": sub_id}, headers=cors)
 
-        for path in ("/api/submit", "/api/login", "/api/me", "/api/admin/accounts", "/api/admin/submissions", "/api/admin/moderate", "/api/wars", "/api/admin/war", "/api/war/event"):
+        for path in ("/api/submit", "/api/login", "/api/me", "/api/nations", "/api/admin/accounts", "/api/admin/submissions", "/api/admin/moderate", "/api/wars", "/api/admin/war", "/api/war/event"):
             app.router.add_route("OPTIONS", path, handle_options)
 
         app.router.add_get("/health", handle_health)
         app.router.add_post("/api/login", handle_login)
         app.router.add_get("/api/me", handle_me)
+        app.router.add_get("/api/nations", handle_nations_get)
         app.router.add_get("/api/admin/accounts", handle_admin_accounts_get)
         app.router.add_post("/api/admin/accounts", handle_admin_accounts_post)
         app.router.add_get("/api/admin/submissions", handle_admin_submissions_get)
