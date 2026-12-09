@@ -1,6 +1,8 @@
 import asyncio
+import hashlib
 import json
 import os
+import secrets
 import sys
 import uuid
 from datetime import datetime, timezone
@@ -11,6 +13,9 @@ from discord.ext import commands
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 CONFIG_PATH = os.path.join(BASE_DIR, "bot_config.json")
 SUBMISSIONS_PATH = os.path.join(BASE_DIR, "submissions.json")
+ACCOUNTS_PATH = os.path.join(BASE_DIR, "accounts.json")
+ADMIN_CFG_PATH = os.path.join(BASE_DIR, "admin_config.json")
+SESSIONS = {}  # token -> {"role": "admin" | "leader", "username": str}
 
 
 def load_json(path: str, default):
@@ -26,6 +31,35 @@ def load_json(path: str, default):
 def save_json(path: str, data):
     with open(path, "w", encoding="utf-8") as f:
         json.dump(data, f, indent=2, ensure_ascii=False)
+
+
+def hash_password(password: str, salt: str = "") -> str:
+    if not salt:
+        salt = secrets.token_hex(8)
+    digest = hashlib.sha256(f"{salt}:{password}".encode("utf-8")).hexdigest()
+    return f"{salt}${digest}"
+
+
+def verify_password(password: str, stored: str) -> bool:
+    if "$" not in stored:
+        return password == stored
+    salt, _ = stored.split("$", 1)
+    return hash_password(password, salt) == stored
+
+
+def get_admin_credentials():
+    env_pass = os.environ.get("ADMIN_PASSWORD", "").strip()
+    cfg = load_json(ADMIN_CFG_PATH, {})
+    username = os.environ.get("ADMIN_USERNAME", "").strip() or cfg.get("username", "admin")
+    if env_pass:
+        return username, env_pass, False
+    if cfg.get("password_hash"):
+        return username, cfg["password_hash"], True
+    default_pass = "vordex2026"
+    cfg = {"username": username, "password_hash": hash_password(default_pass)}
+    save_json(ADMIN_CFG_PATH, cfg)
+    print(f"[INFO] Создан админ-логин по умолчанию: {username} / {default_pass} (смени через !vordex_admin_pass)")
+    return username, cfg["password_hash"], True
 
 
 def find_channel(guild: discord.Guild, keyword: str):
@@ -62,9 +96,7 @@ async def ensure_admin_requests_channel(guild: discord.Guild):
     role_owner = find_role(guild, "главнокомандующий")
     role_mod = find_role(guild, "модератор")
 
-    overwrites = {
-        guild.default_role: discord.PermissionOverwrite(view_channel=False),
-    }
+    overwrites = {guild.default_role: discord.PermissionOverwrite(view_channel=False)}
     for r in (role_owner, role_admin, role_mod):
         if r is not None:
             overwrites[r] = discord.PermissionOverwrite(view_channel=True, send_messages=True, read_message_history=True)
@@ -83,25 +115,13 @@ async def ensure_admin_requests_channel(guild: discord.Guild):
 
 
 async def apply_safe_permissions(guild: discord.Guild):
-    """Аккуратно донастраивает права ролей и каналов, ничего не удаляя."""
-    # 1. Базовые права @everyone (запрещаем @everyone/@here пинги)
     try:
         base_perms = discord.Permissions(
-            view_channel=True,
-            read_message_history=True,
-            send_messages=True,
-            send_messages_in_threads=True,
-            create_public_threads=True,
-            embed_links=True,
-            attach_files=True,
-            add_reactions=True,
-            use_external_emojis=True,
-            connect=True,
-            speak=True,
-            stream=True,
-            use_voice_activation=True,
-            change_nickname=True,
-            mention_everyone=False
+            view_channel=True, read_message_history=True, send_messages=True,
+            send_messages_in_threads=True, create_public_threads=True,
+            embed_links=True, attach_files=True, add_reactions=True,
+            use_external_emojis=True, connect=True, speak=True, stream=True,
+            use_voice_activation=True, change_nickname=True, mention_everyone=False
         )
         await guild.default_role.edit(permissions=base_perms, reason="VORDEX perms sync")
     except Exception as e:
@@ -112,7 +132,6 @@ async def apply_safe_permissions(guild: discord.Guild):
     role_mod = find_role(guild, "модератор")
     role_leader = find_role(guild, "лидер державы")
 
-    # 2. Информационные каналы — только чтение
     info_ow = {
         guild.default_role: discord.PermissionOverwrite(
             view_channel=True, send_messages=False, send_messages_in_threads=False,
@@ -132,7 +151,6 @@ async def apply_safe_permissions(guild: discord.Guild):
         for ch in cat_info.channels:
             await ch.edit(overwrites=info_ow, reason="VORDEX perms sync")
 
-    # 3. Реестр держав, Дипломатия и Мировая пресса — публикация через сайт/бота (игроки могут обсуждать в ветках и ставить реакции)
     pub_ow = {
         guild.default_role: discord.PermissionOverwrite(
             view_channel=True, send_messages=False, create_public_threads=False,
@@ -156,7 +174,6 @@ async def apply_safe_permissions(guild: discord.Guild):
             except Exception as e:
                 print(f"  [!] Права канала {ch.name}: {e}")
 
-    # 4. Закрытая администрация
     admin_ow = {guild.default_role: discord.PermissionOverwrite(view_channel=False)}
     for r in (role_owner, role_admin, role_mod):
         if r:
@@ -255,7 +272,6 @@ def build_public_embed(sub: dict) -> discord.Embed:
         emb.set_footer(text="VORDEX • Мировая Пресса")
         return emb
 
-    # diplomacy
     note_type = sub.get("note_type", "Заявление")
     color_map = {
         "Союз": 0x22C55E,
@@ -276,6 +292,70 @@ def build_public_embed(sub: dict) -> discord.Embed:
     return emb
 
 
+async def process_submission_decision(guild: discord.Guild, sub_id: str, approve: bool, actor_name: str):
+    submissions = load_json(SUBMISSIONS_PATH, {})
+    sub = submissions.get(sub_id)
+    if not sub:
+        return False, "Заявка не найдена"
+    if sub.get("status") != "pending":
+        return False, f"Уже обработана ({sub.get('status')})"
+
+    if not approve:
+        sub["status"] = f"rejected by {actor_name}"
+        save_json(SUBMISSIONS_PATH, submissions)
+        await update_discord_request_message(guild, sub, f"❌ Отклонено: {actor_name}", 0xEF4444)
+        return True, "Отклонено"
+
+    stype = sub.get("type")
+    target_kw = {"nation": "реестр-держав", "press": "мировая-пресса", "diplomacy": "дипломатия"}[stype]
+    target_ch = find_channel(guild, target_kw)
+    if target_ch is None:
+        return False, f"Канал {target_kw} не найден"
+
+    pub_embed = build_public_embed(sub)
+    no_ping = discord.AllowedMentions.none()
+    if isinstance(target_ch, discord.ForumChannel):
+        await target_ch.create_thread(name=pub_embed.title[:95], embed=pub_embed, allowed_mentions=no_ping)
+    elif isinstance(target_ch, discord.TextChannel):
+        await target_ch.send(embed=pub_embed, allowed_mentions=no_ping)
+
+    if stype == "nation":
+        leader_name = str(sub.get("leader", "")).strip().lstrip("@").lower()
+        role_leader = find_role(guild, "лидер державы")
+        if leader_name and role_leader is not None:
+            for m in guild.members:
+                if m.name.lower() == leader_name or m.display_name.lower() == leader_name:
+                    try:
+                        await m.add_roles(role_leader, reason="Одобрена регистрация державы")
+                    except Exception:
+                        pass
+                    break
+
+    sub["status"] = f"approved by {actor_name}"
+    save_json(SUBMISSIONS_PATH, submissions)
+    await update_discord_request_message(guild, sub, f"✅ Одобрено и опубликовано: {actor_name}", 0x22C55E)
+    await send_log(guild, f"📢 **{actor_name}** одобрил заявку ({stype}) в {target_ch.mention}.")
+    return True, "Одобрено и опубликовано"
+
+
+async def update_discord_request_message(guild: discord.Guild, sub: dict, footer_text: str, color_hex: int):
+    msg_id = sub.get("discord_message_id")
+    ch_id = sub.get("discord_channel_id")
+    if not msg_id or not ch_id:
+        return
+    ch = guild.get_channel(ch_id)
+    if not isinstance(ch, discord.TextChannel):
+        return
+    try:
+        msg = await ch.fetch_message(msg_id)
+        emb = msg.embeds[0] if msg.embeds else discord.Embed(title="Заявка")
+        emb.colour = discord.Colour(color_hex)
+        emb.set_footer(text=footer_text)
+        await msg.edit(embed=emb, view=make_submission_view(sub.get("id", ""), disabled=True))
+    except Exception:
+        pass
+
+
 def create_bot(enable_members: bool) -> commands.Bot:
     intents = discord.Intents.default()
     intents.guilds = True
@@ -283,59 +363,226 @@ def create_bot(enable_members: bool) -> commands.Bot:
 
     bot = commands.Bot(command_prefix="!", intents=intents)
 
+    def get_session(request):
+        auth = request.headers.get("Authorization", "")
+        if auth.startswith("Bearer "):
+            tok = auth[7:].strip()
+            return SESSIONS.get(tok)
+        return None
+
     async def start_http_api():
         app = web.Application()
-
-        async def cors_headers():
-            return {
-                "Access-Control-Allow-Origin": "*",
-                "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-                "Access-Control-Allow-Headers": "Content-Type",
-            }
+        cors = {
+            "Access-Control-Allow-Origin": "*",
+            "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
+            "Access-Control-Allow-Headers": "Content-Type, Authorization",
+        }
 
         async def handle_options(request):
-            return web.Response(status=204, headers=await cors_headers())
+            return web.Response(status=204, headers=cors)
 
         async def handle_health(request):
-            return web.json_response({"ok": True, "bot": str(bot.user)}, headers=await cors_headers())
+            return web.json_response({"ok": True, "bot": str(bot.user)}, headers=cors)
+
+        async def handle_login(request):
+            try:
+                body = await request.json()
+            except Exception:
+                return web.json_response({"ok": False, "error": "Invalid JSON"}, status=400, headers=cors)
+
+            username = str(body.get("username", "")).strip()
+            password = str(body.get("password", ""))
+            if not username or not password:
+                return web.json_response({"ok": False, "error": "Введите логин и пароль"}, status=400, headers=cors)
+
+            admin_user, admin_secret, is_hashed = get_admin_credentials()
+            if username == admin_user:
+                ok = verify_password(password, admin_secret) if is_hashed else (password == admin_secret)
+                if ok:
+                    tok = secrets.token_urlsafe(24)
+                    SESSIONS[tok] = {"role": "admin", "username": admin_user}
+                    return web.json_response({"ok": True, "role": "admin", "token": tok, "username": admin_user}, headers=cors)
+
+            accounts = load_json(ACCOUNTS_PATH, {})
+            acc = accounts.get(username)
+            if acc and verify_password(password, acc.get("password_hash", "")):
+                tok = secrets.token_urlsafe(24)
+                SESSIONS[tok] = {"role": "leader", "username": username}
+                safe_acc = {
+                    "username": username,
+                    "nation_name": acc.get("nation_name", ""),
+                    "nation_tag": acc.get("nation_tag", ""),
+                    "discord_name": acc.get("discord_name", ""),
+                }
+                return web.json_response({"ok": True, "role": "leader", "token": tok, "account": safe_acc}, headers=cors)
+
+            return web.json_response({"ok": False, "error": "Неверный логин или пароль"}, status=401, headers=cors)
+
+        async def handle_me(request):
+            sess = get_session(request)
+            if not sess:
+                return web.json_response({"ok": False}, status=401, headers=cors)
+            if sess["role"] == "admin":
+                return web.json_response({"ok": True, "role": "admin", "username": sess["username"]}, headers=cors)
+            acc = load_json(ACCOUNTS_PATH, {}).get(sess["username"], {})
+            return web.json_response({
+                "ok": True,
+                "role": "leader",
+                "account": {
+                    "username": sess["username"],
+                    "nation_name": acc.get("nation_name", ""),
+                    "nation_tag": acc.get("nation_tag", ""),
+                    "discord_name": acc.get("discord_name", ""),
+                }
+            }, headers=cors)
+
+        async def handle_admin_accounts_get(request):
+            sess = get_session(request)
+            if not sess or sess["role"] != "admin":
+                return web.json_response({"ok": False, "error": "Требуется вход админа"}, status=403, headers=cors)
+            accounts = load_json(ACCOUNTS_PATH, {})
+            items = [
+                {
+                    "username": uname,
+                    "nation_name": v.get("nation_name", ""),
+                    "nation_tag": v.get("nation_tag", ""),
+                    "discord_name": v.get("discord_name", ""),
+                    "created_at": v.get("created_at", ""),
+                }
+                for uname, v in accounts.items()
+            ]
+            return web.json_response({"ok": True, "accounts": items}, headers=cors)
+
+        async def handle_admin_accounts_post(request):
+            sess = get_session(request)
+            if not sess or sess["role"] != "admin":
+                return web.json_response({"ok": False, "error": "Требуется вход админа"}, status=403, headers=cors)
+            try:
+                body = await request.json()
+            except Exception:
+                return web.json_response({"ok": False, "error": "Invalid JSON"}, status=400, headers=cors)
+
+            action = body.get("action", "create")
+            username = str(body.get("username", "")).strip()
+            accounts = load_json(ACCOUNTS_PATH, {})
+
+            if action == "delete":
+                if username in accounts:
+                    del accounts[username]
+                    save_json(ACCOUNTS_PATH, accounts)
+                return web.json_response({"ok": True}, headers=cors)
+
+            password = str(body.get("password", "")).strip()
+            nation_name = str(body.get("nation_name", "")).strip()
+            nation_tag = str(body.get("nation_tag", "")).strip().upper()[:5]
+            discord_name = str(body.get("discord_name", "")).strip()
+
+            if not username or not password or not nation_name:
+                return web.json_response({"ok": False, "error": "Заполни логин, пароль и название державы"}, status=400, headers=cors)
+
+            accounts[username] = {
+                "password_hash": hash_password(password),
+                "nation_name": nation_name,
+                "nation_tag": nation_tag,
+                "discord_name": discord_name,
+                "created_at": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M"),
+            }
+            save_json(ACCOUNTS_PATH, accounts)
+            return web.json_response({"ok": True}, headers=cors)
+
+        async def handle_admin_submissions_get(request):
+            sess = get_session(request)
+            if not sess or sess["role"] != "admin":
+                return web.json_response({"ok": False, "error": "Требуется вход админа"}, status=403, headers=cors)
+            submissions = load_json(SUBMISSIONS_PATH, {})
+            pending = [v for v in submissions.values() if v.get("status") == "pending"]
+            pending.reverse()
+            return web.json_response({"ok": True, "submissions": pending}, headers=cors)
+
+        async def handle_admin_moderate(request):
+            sess = get_session(request)
+            if not sess or sess["role"] != "admin":
+                return web.json_response({"ok": False, "error": "Требуется вход админа"}, status=403, headers=cors)
+            if not bot.guilds:
+                return web.json_response({"ok": False, "error": "Бот не подключён к серверу"}, status=503, headers=cors)
+            try:
+                body = await request.json()
+            except Exception:
+                return web.json_response({"ok": False, "error": "Invalid JSON"}, status=400, headers=cors)
+
+            sub_id = str(body.get("id", ""))
+            approve = bool(body.get("approve", False))
+            ok, msg = await process_submission_decision(bot.guilds[0], sub_id, approve, f"Admin ({sess['username']})")
+            return web.json_response({"ok": ok, "message": msg}, status=200 if ok else 400, headers=cors)
 
         async def handle_submit(request):
             try:
                 payload = await request.json()
             except Exception:
-                return web.json_response({"ok": False, "error": "Invalid JSON"}, status=400, headers=await cors_headers())
+                return web.json_response({"ok": False, "error": "Invalid JSON"}, status=400, headers=cors)
 
             stype = payload.get("type")
             if stype not in ("nation", "press", "diplomacy"):
-                return web.json_response({"ok": False, "error": "Unknown type"}, status=400, headers=await cors_headers())
+                return web.json_response({"ok": False, "error": "Неизвестный тип заявки"}, status=400, headers=cors)
+
+            # Для объявлений в прессу и дипломатию требуется вход по учётке лидера (или админа)
+            sess = get_session(request)
+            if stype in ("press", "diplomacy"):
+                if not sess:
+                    return web.json_response({"ok": False, "error": "Сначала войди под учёткой лидера страны!"}, status=401, headers=cors)
+                if sess["role"] == "leader":
+                    acc = load_json(ACCOUNTS_PATH, {}).get(sess["username"], {})
+                    tag = acc.get("nation_tag", "")
+                    nname = acc.get("nation_name", "")
+                    full_nation = f"[{tag}] {nname}" if tag else nname
+                    if stype == "press":
+                        payload["nation"] = full_nation or payload.get("nation", "")
+                        payload["author"] = acc.get("discord_name") or sess["username"]
+                    else:
+                        payload["from_nation"] = full_nation or payload.get("from_nation", "")
+                        payload["author"] = acc.get("discord_name") or sess["username"]
 
             if not bot.guilds:
-                return web.json_response({"ok": False, "error": "Bot is not in any guild"}, status=503, headers=await cors_headers())
+                return web.json_response({"ok": False, "error": "Бот не подключён к серверу"}, status=503, headers=cors)
 
             guild = bot.guilds[0]
             req_ch = await ensure_admin_requests_channel(guild)
             if req_ch is None:
-                return web.json_response({"ok": False, "error": "Admin request channel missing"}, status=500, headers=await cors_headers())
+                return web.json_response({"ok": False, "error": "Канал заявок не найден"}, status=500, headers=cors)
 
             sub_id = uuid.uuid4().hex[:10]
-            submissions = load_json(SUBMISSIONS_PATH, {})
+            payload["id"] = sub_id
             payload["status"] = "pending"
-            submissions[sub_id] = payload
-            save_json(SUBMISSIONS_PATH, submissions)
+            payload["created_at"] = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M")
 
             type_labels = {"nation": "🏛️ Новая держава", "press": "📰 Мировая пресса", "diplomacy": "🕊️ Дипломатия"}
             preview_embed = build_public_embed(payload)
             preview_embed.title = f"[ЗАЯВКА: {type_labels[stype]}] {preview_embed.title}"
 
-            await req_ch.send(
+            sent_msg = await req_ch.send(
                 embed=preview_embed,
                 view=make_submission_view(sub_id),
                 allowed_mentions=discord.AllowedMentions.none()
             )
-            return web.json_response({"ok": True, "id": sub_id}, headers=await cors_headers())
+            payload["discord_message_id"] = sent_msg.id
+            payload["discord_channel_id"] = req_ch.id
 
-        app.router.add_route("OPTIONS", "/api/submit", handle_options)
+            submissions = load_json(SUBMISSIONS_PATH, {})
+            submissions[sub_id] = payload
+            save_json(SUBMISSIONS_PATH, submissions)
+
+            return web.json_response({"ok": True, "id": sub_id}, headers=cors)
+
+        for path in ("/api/submit", "/api/login", "/api/me", "/api/admin/accounts", "/api/admin/submissions", "/api/admin/moderate"):
+            app.router.add_route("OPTIONS", path, handle_options)
+
         app.router.add_get("/health", handle_health)
+        app.router.add_post("/api/login", handle_login)
+        app.router.add_get("/api/me", handle_me)
+        app.router.add_get("/api/admin/accounts", handle_admin_accounts_get)
+        app.router.add_post("/api/admin/accounts", handle_admin_accounts_post)
+        app.router.add_get("/api/admin/submissions", handle_admin_submissions_get)
+        app.router.add_post("/api/admin/moderate", handle_admin_moderate)
         app.router.add_post("/api/submit", handle_submit)
 
         runner = web.AppRunner(app)
@@ -343,11 +590,12 @@ def create_bot(enable_members: bool) -> commands.Bot:
         port = int(os.environ.get("PORT", "8080"))
         site = web.TCPSite(runner, "0.0.0.0", port)
         await site.start()
-        print(f"HTTP API запущен на порту {port} (/health, /api/submit)")
+        print(f"HTTP API запущен на порту {port}")
 
     @bot.event
     async def on_ready():
         bot.add_view(AcceptRulesView())
+        get_admin_credentials()
         if not getattr(bot, "_http_started", False):
             bot._http_started = True
             bot.loop.create_task(start_http_api())
@@ -356,7 +604,6 @@ def create_bot(enable_members: bool) -> commands.Bot:
         print("==========================================")
         print(f"VORDEX Бот запущен: {bot.user}")
         print(f"Серверов: {len(bot.guilds)} | Members Intent: {'ВКЛ' if enable_members else 'ВЫКЛ'}")
-        print("Пересборка отключена. Бот работает в штатном режиме.")
         print("==========================================")
 
     @bot.event
@@ -371,74 +618,36 @@ def create_bot(enable_members: bool) -> commands.Bot:
         guild = interaction.guild
         if guild is None:
             return
-
-        # Проверка прав модератора/админа
         member = interaction.user
         if isinstance(member, discord.Member) and not (member.guild_permissions.administrator or member.guild_permissions.manage_messages):
             await interaction.response.send_message("❌ Одобрять заявки могут только администраторы и модераторы.", ephemeral=True)
             return
 
-        submissions = load_json(SUBMISSIONS_PATH, {})
-        sub = submissions.get(sub_id)
-        if not sub:
-            await interaction.response.send_message("⚠️ Заявка не найдена в базе.", ephemeral=True)
-            return
-        if sub.get("status") != "pending":
-            await interaction.response.send_message(f"ℹ️ Эта заявка уже обработана ({sub.get('status')}).", ephemeral=True)
-            return
-
-        if action == "vordex_reject":
-            sub["status"] = f"rejected by {member.display_name}"
-            save_json(SUBMISSIONS_PATH, submissions)
-            emb = interaction.message.embeds[0] if interaction.message and interaction.message.embeds else discord.Embed(title="Отклонено")
-            emb.colour = discord.Colour(0xEF4444)
-            emb.set_footer(text=f"❌ Отклонено: {member.display_name}")
-            await interaction.response.edit_message(embed=emb, view=make_submission_view(sub_id, disabled=True))
-            return
-
-        # Одобрение и публикация в нужный канал
-        stype = sub.get("type")
-        target_kw = {"nation": "реестр-держав", "press": "мировая-пресса", "diplomacy": "дипломатия"}[stype]
-        target_ch = find_channel(guild, target_kw)
-        if target_ch is None:
-            await interaction.response.send_message(f"❌ Канал `{target_kw}` не найден на сервере!", ephemeral=True)
-            return
-
-        pub_embed = build_public_embed(sub)
-        no_ping = discord.AllowedMentions.none()
-        if isinstance(target_ch, discord.ForumChannel):
-            await target_ch.create_thread(name=pub_embed.title[:95], embed=pub_embed, allowed_mentions=no_ping)
-        elif isinstance(target_ch, discord.TextChannel):
-            await target_ch.send(embed=pub_embed, allowed_mentions=no_ping)
-
-        # Если одобрена держава — пробуем выдать роль Лидер державы по Discord-нику
-        if stype == "nation":
-            leader_name = str(sub.get("leader", "")).strip().lstrip("@").lower()
-            role_leader = find_role(guild, "лидер державы")
-            if leader_name and role_leader is not None:
-                for m in guild.members:
-                    if m.name.lower() == leader_name or m.display_name.lower() == leader_name:
-                        try:
-                            await m.add_roles(role_leader, reason="Одобрена регистрация державы")
-                        except Exception:
-                            pass
-                        break
-
-        sub["status"] = f"approved by {member.display_name}"
-        save_json(SUBMISSIONS_PATH, submissions)
-
-        emb = interaction.message.embeds[0] if interaction.message and interaction.message.embeds else discord.Embed(title="Одобрено")
-        emb.colour = discord.Colour(0x22C55E)
-        emb.set_footer(text=f"✅ Одобрено и опубликовано: {member.display_name}")
-        await interaction.response.edit_message(embed=emb, view=make_submission_view(sub_id, disabled=True))
-        await send_log(guild, f"📢 **{member.display_name}** одобрил заявку ({stype}) в {target_ch.mention}.")
+        await interaction.response.defer(ephemeral=True)
+        ok, msg = await process_submission_decision(guild, sub_id, action == "vordex_approve", member.display_name)
+        await interaction.followup.send(("✅ " if ok else "❌ ") + msg, ephemeral=True)
 
     @bot.command(name="vordex_fix_perms")
     @commands.has_permissions(administrator=True)
     async def fix_perms_cmd(ctx: commands.Context):
-        await ctx.send("⏳ Обновляю права ролей и каналов (без удаления каналов)...", allowed_mentions=discord.AllowedMentions.none())
+        await ctx.send("⏳ Обновляю права ролей и каналов...", allowed_mentions=discord.AllowedMentions.none())
         await apply_safe_permissions(ctx.guild)
-        await ctx.send("✅ Права ролей и каналов успешно обновлены!", allowed_mentions=discord.AllowedMentions.none())
+        await ctx.send("✅ Права ролей и каналов обновлены!", allowed_mentions=discord.AllowedMentions.none())
+
+    @bot.command(name="vordex_admin_pass")
+    @commands.has_permissions(administrator=True)
+    async def set_admin_pass_cmd(ctx: commands.Context, new_password: str = ""):
+        if len(new_password.strip()) < 4:
+            await ctx.send("❌ Пароль должен быть минимум 4 символа.", allowed_mentions=discord.AllowedMentions.none())
+            return
+        cfg = load_json(ADMIN_CFG_PATH, {"username": "admin"})
+        cfg["password_hash"] = hash_password(new_password.strip())
+        save_json(ADMIN_CFG_PATH, cfg)
+        try:
+            await ctx.message.delete()
+        except Exception:
+            pass
+        await ctx.send("✅ Админ-пароль для веб-панели обновлён!", allowed_mentions=discord.AllowedMentions.none())
 
     @bot.event
     async def on_member_join(member: discord.Member):
@@ -488,7 +697,7 @@ def create_bot(enable_members: bool) -> commands.Bot:
 if __name__ == "__main__":
     token = os.environ.get("DISCORD_TOKEN", "").strip()
     if not token:
-        print("=== VORDEX Бот (24/7 + Заявки с сайта) ===")
+        print("=== VORDEX Бот (24/7 + Учётки + Заявки с сайта) ===")
         token = input("Вставь токен Discord-бота и нажми Enter: ").strip()
     if not token:
         print("Токен не введён. Выход.")
@@ -499,6 +708,6 @@ if __name__ == "__main__":
         bot.run(token)
     except discord.errors.PrivilegedIntentsRequired:
         print("\n[!] Server Members Intent не включён на сайте Discord.")
-        print("[!] Запускаю бота в режиме без Members Intent (API заявок + кнопки работают)...\n")
+        print("[!] Запускаю бота в режиме без Members Intent (API + учётки + кнопки работают)...\n")
         bot = create_bot(enable_members=False)
         bot.run(token)

@@ -20,6 +20,8 @@ __pycache__/
 *.pyc
 discord_setup/bot_config.json
 discord_setup/submissions.json
+discord_setup/accounts.json
+discord_setup/admin_config.json
 .env
 
 # Large local worldgen workspace

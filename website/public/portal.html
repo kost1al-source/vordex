@@ -26,18 +26,25 @@
       min-height: 100vh;
       padding: 28px 16px;
     }
-    .wrap { max-width: 760px; margin: 0 auto; }
+    .wrap { max-width: 820px; margin: 0 auto; }
     .header {
       display: flex; align-items: center; justify-content: space-between;
-      flex-wrap: wrap; gap: 12px; margin-bottom: 20px;
+      flex-wrap: wrap; gap: 12px; margin-bottom: 16px;
       padding-bottom: 14px; border-bottom: 1px solid var(--border);
     }
-    .brand h1 { margin: 0; font-size: 24px; color: var(--gold); letter-spacing: 0.5px; }
+    .brand h1 { margin: 0; font-size: 22px; color: var(--gold); letter-spacing: 0.5px; }
     .brand p { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
-    .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 18px; }
+    .auth-bar {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 10px; padding: 12px 16px; margin-bottom: 16px;
+      display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between;
+    }
+    .auth-inputs { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; flex: 1; }
+    .auth-inputs input { padding: 8px 10px; font-size: 13px; min-width: 140px; }
+    .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
     .tab {
       background: var(--card); color: var(--muted); border: 1px solid var(--border);
-      padding: 10px 16px; border-radius: 8px; cursor: pointer; font-weight: 600;
+      padding: 10px 15px; border-radius: 8px; cursor: pointer; font-weight: 600; font-size: 14px;
       transition: 0.15s;
     }
     .tab:hover { border-color: var(--gold-dim); color: var(--text); }
@@ -55,26 +62,39 @@
     label { font-size: 13px; color: var(--muted); font-weight: 600; }
     input, textarea, select {
       background: var(--inner); color: var(--text); border: 1px solid var(--border);
-      border-radius: 8px; padding: 10px 12px; font-size: 14px; font-family: inherit;
-      outline: none;
+      border-radius: 8px; padding: 10px 12px; font-size: 14px; font-family: inherit; outline: none;
     }
     input:focus, textarea:focus, select:focus { border-color: var(--gold); }
-    textarea { min-height: 115px; resize: vertical; }
+    input[readonly] { opacity: 0.75; cursor: not-allowed; }
+    textarea { min-height: 110px; resize: vertical; }
     .btn {
-      width: 100%; padding: 12px 18px; border-radius: 8px; font-size: 15px;
+      padding: 10px 16px; border-radius: 8px; font-size: 14px;
       font-weight: 700; cursor: pointer; border: 1px solid var(--gold);
       background: linear-gradient(180deg, #7a5d20 0%, #5a4417 100%);
       color: #fff4d2; transition: 0.15s;
     }
+    .btn-full { width: 100%; padding: 12px 18px; font-size: 15px; }
+    .btn-sm { padding: 7px 12px; font-size: 13px; }
+    .btn-slate { background: var(--inner); border-color: var(--border); color: var(--text); }
+    .btn-green { background: #14532d; border-color: var(--ok); color: #dcfce7; }
+    .btn-red { background: #7f1d1d; border-color: var(--err); color: #fee2e2; }
     .btn:hover { filter: brightness(1.1); }
     .btn:disabled { opacity: 0.55; cursor: not-allowed; }
-    .status {
-      margin-top: 14px; padding: 12px 14px; border-radius: 8px; font-size: 14px;
-      display: none;
-    }
+    .status { margin-top: 14px; padding: 12px 14px; border-radius: 8px; font-size: 14px; display: none; }
     .status.ok { display: block; background: rgba(34,197,94,0.12); border: 1px solid var(--ok); color: #bbf7d0; }
     .status.err { display: block; background: rgba(239,68,68,0.12); border: 1px solid var(--err); color: #fecaca; }
-    .hidden { display: none; }
+    .hidden { display: none !important; }
+    .list-item {
+      background: var(--inner); border: 1px solid var(--border);
+      border-radius: 8px; padding: 12px 14px; margin-bottom: 10px;
+      display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap;
+    }
+    .list-item h4 { margin: 0 0 4px; color: var(--gold); font-size: 15px; }
+    .list-item p { margin: 0; color: var(--muted); font-size: 13px; white-space: pre-wrap; }
+    .notice {
+      background: rgba(229,184,75,0.1); border: 1px solid var(--gold-dim);
+      border-radius: 8px; padding: 12px; font-size: 13px; color: #fde68a; margin-bottom: 14px;
+    }
     .api-bar {
       margin-top: 18px; padding: 12px; border-radius: 8px;
       background: var(--inner); border: 1px dashed var(--border);
@@ -88,19 +108,96 @@
     <div class="header">
       <div class="brand">
         <h1>⚔️ VORDEX • ПОЛИТИЧЕСКИЙ ПОРТАЛ</h1>
-        <p>Подача заявок на регистрацию держав, мировую прессу и дипломатические ноты</p>
+        <p>Личный кабинет лидеров держав, мировая пресса, дипломатия и админ-панель</p>
+      </div>
+      <a href="./index.html" class="btn btn-sm btn-slate" style="text-decoration:none;">← На главную</a>
+    </div>
+
+    <!-- АВТОРИЗАЦИЯ -->
+    <div class="auth-bar">
+      <div id="auth-guest" class="auth-inputs">
+        <input id="login-user" placeholder="Логин (выдаёт админ)" />
+        <input id="login-pass" type="password" placeholder="Пароль" />
+        <button id="login-btn" class="btn btn-sm" type="button">Войти по учётке</button>
+      </div>
+      <div id="auth-logged" class="hidden" style="display:flex; width:100%; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
+        <span id="auth-badge" style="font-size:14px; font-weight:600; color:#fde68a;"></span>
+        <button id="logout-btn" class="btn btn-sm btn-slate" type="button">Выйти</button>
       </div>
     </div>
 
     <div class="tabs">
-      <button class="tab active" data-tab="nation">🏛️ Регистрация державы</button>
-      <button class="tab" data-tab="press">📰 Мировая пресса</button>
+      <button class="tab active" data-tab="press">📰 Мировая пресса</button>
       <button class="tab" data-tab="diplomacy">🕊️ Дипломатия</button>
+      <button class="tab" data-tab="nation">🏛️ Заявка на державу</button>
+      <button class="tab hidden" id="tab-admin-btn" data-tab="admin">🔐 Админ-панель</button>
     </div>
 
     <div class="card">
-      <!-- ДЕРЖАВА -->
-      <form id="form-nation">
+      <!-- МИРОВАЯ ПРЕССА -->
+      <form id="form-press">
+        <div id="press-lock-notice" class="notice">
+          🔒 Чтобы писать объявления и статьи в <b>Мировую прессу</b>, войди сверху под учёткой, которую тебе выдал администратор.
+        </div>
+        <div class="field">
+          <label>Заголовок статьи / объявления *</label>
+          <input name="title" required maxlength="100" placeholder="Подписан торговый пакт или открыт первый реактор!" />
+        </div>
+        <div class="grid">
+          <div class="field">
+            <label>Держава / Издание</label>
+            <input id="press-nation" name="nation" readonly placeholder="Заполнится автоматически после входа" />
+          </div>
+          <div class="field">
+            <label>Лидер (Discord)</label>
+            <input id="press-author" name="author" readonly placeholder="Заполнится автоматически" />
+          </div>
+        </div>
+        <div class="field">
+          <label>Ссылка на скриншот (необязательно)</label>
+          <input name="image_url" type="url" placeholder="https://..." />
+        </div>
+        <div class="field">
+          <label>Текст объявления *</label>
+          <textarea name="content" required maxlength="1800" placeholder="Текст для публикации в #мировая-пресса после одобрения админом..."></textarea>
+        </div>
+        <button id="press-submit" class="btn btn-full" type="submit">Отправить на одобрение</button>
+      </form>
+
+      <!-- ДИПЛОМАТИЯ -->
+      <form id="form-diplomacy" class="hidden">
+        <div id="diplo-lock-notice" class="notice">
+          🔒 Чтобы отправлять дипломатические ноты, войди сверху под учёткой лидера страны.
+        </div>
+        <div class="field">
+          <label>Тип дипломатической ноты *</label>
+          <select name="note_type">
+            <option value="Союз">🤝 Союз / Военный блок</option>
+            <option value="Торговый пакт">💰 Торговый пакт</option>
+            <option value="Мирный договор">🕊️ Мирный договор</option>
+            <option value="Ультиматум">⚠️ Ультиматум</option>
+            <option value="Объявление войны">⚔️ Объявление войны</option>
+          </select>
+        </div>
+        <div class="grid">
+          <div class="field">
+            <label>От державы</label>
+            <input id="diplo-from" name="from_nation" readonly placeholder="Заполнится автоматически после входа" />
+          </div>
+          <div class="field">
+            <label>Кому адресовано *</label>
+            <input name="to_nation" required maxlength="40" placeholder="Страна-адресат / Всем" />
+          </div>
+        </div>
+        <div class="field">
+          <label>Текст заявления / условия *</label>
+          <textarea name="content" required maxlength="1800" placeholder="Официальные условия договора, ультиматума или объявления войны..."></textarea>
+        </div>
+        <button id="diplo-submit" class="btn btn-full" type="submit">Отправить ноту на одобрение</button>
+      </form>
+
+      <!-- РЕГИСТРАЦИЯ ДЕРЖАВЫ -->
+      <form id="form-nation" class="hidden">
         <div class="grid">
           <div class="field">
             <label>Название государства *</label>
@@ -135,68 +232,51 @@
           <label>Описание, идеология и цели страны *</label>
           <textarea name="description" required maxlength="1500" placeholder="Кратко опишите вашу державу для реестра..."></textarea>
         </div>
-        <button class="btn" type="submit">Отправить заявку на рассмотрение</button>
+        <button class="btn btn-full" type="submit">Отправить заявку на регистрацию</button>
       </form>
 
-      <!-- МИРОВАЯ ПРЕССА -->
-      <form id="form-press" class="hidden">
-        <div class="field">
-          <label>Заголовок статьи *</label>
-          <input name="title" required maxlength="100" placeholder="Подписан торговый пакт или открыт первый реактор!" />
-        </div>
-        <div class="grid">
-          <div class="field">
-            <label>Издание / Держава *</label>
-            <input name="nation" required maxlength="50" placeholder="Вестник Федерации" />
+      <!-- АДМИН-ПАНЕЛЬ -->
+      <div id="panel-admin" class="hidden">
+        <h3 style="margin-top:0; color:var(--gold);">➕ Создать учётку лидеру державы</h3>
+        <form id="form-create-account">
+          <div class="grid">
+            <div class="field">
+              <label>Логин (для входа на сайт) *</label>
+              <input name="username" required placeholder="fed_leader" />
+            </div>
+            <div class="field">
+              <label>Пароль *</label>
+              <input name="password" required placeholder="pass1234" />
+            </div>
+          </div>
+          <div class="grid">
+            <div class="field">
+              <label>Название державы *</label>
+              <input name="nation_name" required placeholder="Северная Федерация" />
+            </div>
+            <div class="field">
+              <label>Тег (до 5 букв) *</label>
+              <input name="nation_tag" required maxlength="5" placeholder="FED" />
+            </div>
           </div>
           <div class="field">
-            <label>Автор (Discord) *</label>
-            <input name="author" required maxlength="40" placeholder="Ваш ник" />
+            <label>Discord-ник лидера</label>
+            <input name="discord_name" placeholder="Kost1al" />
           </div>
-        </div>
-        <div class="field">
-          <label>Ссылка на скриншот (необязательно)</label>
-          <input name="image_url" type="url" placeholder="https://..." />
-        </div>
-        <div class="field">
-          <label>Текст статьи / новости *</label>
-          <textarea name="content" required maxlength="1800" placeholder="Полный текст новости для публикации в #мировая-пресса..."></textarea>
-        </div>
-        <button class="btn" type="submit">Отправить в редакцию (на одобрение)</button>
-      </form>
+          <button class="btn" type="submit">Создать учётку</button>
+        </form>
 
-      <!-- ДИПЛОМАТИЯ -->
-      <form id="form-diplomacy" class="hidden">
-        <div class="field">
-          <label>Тип дипломатической ноты *</label>
-          <select name="note_type">
-            <option value="Союз">🤝 Союз / Военный блок</option>
-            <option value="Торговый пакт">💰 Торговый пакт</option>
-            <option value="Мирный договор">🕊️ Мирный договор</option>
-            <option value="Ультиматум">⚠️ Ультиматум</option>
-            <option value="Объявление войны">⚔️ Объявление войны</option>
-          </select>
+        <hr style="border:0; border-top:1px solid var(--border); margin:20px 0;" />
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+          <h3 style="margin:0; color:var(--gold);">👥 Выданные учётки лидеров</h3>
+          <button id="refresh-admin-btn" class="btn btn-sm btn-slate" type="button">Обновить</button>
         </div>
-        <div class="grid">
-          <div class="field">
-            <label>От державы *</label>
-            <input name="from_nation" required maxlength="40" placeholder="Ваша страна" />
-          </div>
-          <div class="field">
-            <label>Кому адресовано *</label>
-            <input name="to_nation" required maxlength="40" placeholder="Страна-адресат / Всем" />
-          </div>
-        </div>
-        <div class="field">
-          <label>Представитель (Discord) *</label>
-          <input name="author" required maxlength="40" placeholder="Ваш ник" />
-        </div>
-        <div class="field">
-          <label>Текст заявления / условия *</label>
-          <textarea name="content" required maxlength="1800" placeholder="Официальные условия договора, ультиматума или объявления войны..."></textarea>
-        </div>
-        <button class="btn" type="submit">Отправить ноту на утверждение</button>
-      </form>
+        <div id="accounts-list"></div>
+
+        <hr style="border:0; border-top:1px solid var(--border); margin:20px 0;" />
+        <h3 style="margin:0 0 10px; color:var(--gold);">📥 Ожидают одобрения (Объявления / Державы)</h3>
+        <div id="submissions-list"></div>
+      </div>
 
       <div id="status" class="status"></div>
     </div>
@@ -208,7 +288,6 @@
   </div>
 
   <script>
-    // Замени этот адрес на публичный URL своего захощенного бота (Render / Railway / Koyeb / VPS)
     const DEFAULT_API_URL = "http://localhost:8080";
     const apiInput = document.getElementById("api-url");
     apiInput.value = localStorage.getItem("vordex_api_url") || DEFAULT_API_URL;
@@ -216,56 +295,270 @@
       localStorage.setItem("vordex_api_url", apiInput.value.trim().replace(/\/+$/, ""));
     });
 
+    const getApiUrl = () => (apiInput.value.trim() || DEFAULT_API_URL).replace(/\/+$/, "");
+    let authToken = localStorage.getItem("vordex_token") || "";
+    let currentSession = null;
+
     const statusEl = document.getElementById("status");
-    const forms = {
-      nation: document.getElementById("form-nation"),
-      press: document.getElementById("form-press"),
-      diplomacy: document.getElementById("form-diplomacy"),
+    const showStatus = (msg, ok) => {
+      statusEl.textContent = msg;
+      statusEl.className = "status " + (ok ? "ok" : "err");
     };
 
+    const views = {
+      press: document.getElementById("form-press"),
+      diplomacy: document.getElementById("form-diplomacy"),
+      nation: document.getElementById("form-nation"),
+      admin: document.getElementById("panel-admin"),
+    };
+
+    function switchTab(target) {
+      document.querySelectorAll(".tab").forEach(b => b.classList.toggle("active", b.dataset.tab === target));
+      Object.entries(views).forEach(([k, v]) => v.classList.toggle("hidden", k !== target));
+      statusEl.className = "status";
+      if (target === "admin") loadAdminData();
+    }
+
     document.querySelectorAll(".tab").forEach(btn => {
-      btn.addEventListener("click", () => {
-        document.querySelectorAll(".tab").forEach(b => b.classList.remove("active"));
-        btn.classList.add("active");
-        const target = btn.dataset.tab;
-        Object.entries(forms).forEach(([k, f]) => f.classList.toggle("hidden", k !== target));
-        statusEl.className = "status";
-      });
+      btn.addEventListener("click", () => switchTab(btn.dataset.tab));
     });
 
-    Object.entries(forms).forEach(([type, form]) => {
+    function updateAuthUI() {
+      const guestEl = document.getElementById("auth-guest");
+      const loggedEl = document.getElementById("auth-logged");
+      const badgeEl = document.getElementById("auth-badge");
+      const adminTabBtn = document.getElementById("tab-admin-btn");
+      const pressNotice = document.getElementById("press-lock-notice");
+      const diploNotice = document.getElementById("diplo-lock-notice");
+      const pressNation = document.getElementById("press-nation");
+      const pressAuthor = document.getElementById("press-author");
+      const diploFrom = document.getElementById("diplo-from");
+      const pressBtn = document.getElementById("press-submit");
+      const diploBtn = document.getElementById("diplo-submit");
+
+      if (!currentSession) {
+        guestEl.classList.remove("hidden");
+        loggedEl.classList.add("hidden");
+        adminTabBtn.classList.add("hidden");
+        pressNotice.classList.remove("hidden");
+        diploNotice.classList.remove("hidden");
+        pressBtn.disabled = true;
+        diploBtn.disabled = true;
+        pressNation.value = "";
+        pressAuthor.value = "";
+        diploFrom.value = "";
+        return;
+      }
+
+      guestEl.classList.add("hidden");
+      loggedEl.classList.remove("hidden");
+      pressNotice.classList.add("hidden");
+      diploNotice.classList.add("hidden");
+      pressBtn.disabled = false;
+      diploBtn.disabled = false;
+
+      if (currentSession.role === "admin") {
+        badgeEl.textContent = `🔐 Администратор (${currentSession.username})`;
+        adminTabBtn.classList.remove("hidden");
+        pressNation.readOnly = false;
+        pressAuthor.readOnly = false;
+        diploFrom.readOnly = false;
+        pressNation.value = "Администрация VORDEX";
+        pressAuthor.value = currentSession.username;
+        diploFrom.value = "Администрация VORDEX";
+      } else {
+        const acc = currentSession.account || {};
+        const label = acc.nation_tag ? `[${acc.nation_tag}] ${acc.nation_name}` : acc.nation_name;
+        badgeEl.textContent = `🏛️ Лидер: ${label} (${acc.username})`;
+        adminTabBtn.classList.add("hidden");
+        pressNation.readOnly = true;
+        pressAuthor.readOnly = true;
+        diploFrom.readOnly = true;
+        pressNation.value = label;
+        pressAuthor.value = acc.discord_name || acc.username;
+        diploFrom.value = label;
+      }
+    }
+
+    async function restoreSession() {
+      if (!authToken) { updateAuthUI(); return; }
+      try {
+        const res = await fetch(`${getApiUrl()}/api/me`, { headers: { Authorization: `Bearer ${authToken}` } });
+        if (res.ok) {
+          currentSession = await res.json();
+        } else {
+          authToken = "";
+          localStorage.removeItem("vordex_token");
+        }
+      } catch {}
+      updateAuthUI();
+    }
+
+    document.getElementById("login-btn").addEventListener("click", async () => {
+      const username = document.getElementById("login-user").value.trim();
+      const password = document.getElementById("login-pass").value;
+      try {
+        const res = await fetch(`${getApiUrl()}/api/login`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ username, password }),
+        });
+        const json = await res.json();
+        if (res.ok && json.ok) {
+          authToken = json.token;
+          localStorage.setItem("vordex_token", authToken);
+          currentSession = json;
+          updateAuthUI();
+          showStatus("✅ Успешный вход!", true);
+          if (json.role === "admin") switchTab("admin");
+        } else {
+          showStatus("❌ " + (json.error || "Ошибка входа"), false);
+        }
+      } catch (err) {
+        showStatus(`❌ Сервер бота недоступен (${err.message})`, false);
+      }
+    });
+
+    document.getElementById("logout-btn").addEventListener("click", () => {
+      authToken = "";
+      currentSession = null;
+      localStorage.removeItem("vordex_token");
+      updateAuthUI();
+      switchTab("press");
+    });
+
+    ["press", "diplomacy", "nation"].forEach((type) => {
+      const form = views[type];
       form.addEventListener("submit", async (e) => {
         e.preventDefault();
-        const submitBtn = form.querySelector("button[type='submit']");
-        submitBtn.disabled = true;
-        statusEl.className = "status";
-
+        const btn = form.querySelector("button[type='submit']");
+        btn.disabled = true;
         const data = Object.fromEntries(new FormData(form).entries());
         data.type = type;
-        const baseUrl = (apiInput.value.trim() || DEFAULT_API_URL).replace(/\/+$/, "");
-
         try {
-          const res = await fetch(`${baseUrl}/api/submit`, {
+          const headers = { "Content-Type": "application/json" };
+          if (authToken) headers.Authorization = `Bearer ${authToken}`;
+          const res = await fetch(`${getApiUrl()}/api/submit`, {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers,
             body: JSON.stringify(data),
           });
           const json = await res.json();
           if (res.ok && json.ok) {
-            statusEl.textContent = `✅ Заявка #${json.id} отправлена администрации! После одобрения она появится в Discord.`;
-            statusEl.className = "status ok";
+            showStatus(`✅ Отправлено на одобрение (#${json.id})!`, true);
             form.reset();
+            updateAuthUI();
           } else {
-            throw new Error(json.error || `HTTP ${res.status}`);
+            showStatus("❌ " + (json.error || `HTTP ${res.status}`), false);
           }
         } catch (err) {
-          statusEl.textContent = `❌ Не удалось отправить заявку (${err.message}). Проверь, что бот запущен и указан верный URL.`;
-          statusEl.className = "status err";
+          showStatus(`❌ Ошибка сети (${err.message})`, false);
         } finally {
-          submitBtn.disabled = false;
+          btn.disabled = false;
         }
       });
     });
+
+    // === АДМИН-ПАНЕЛЬ ===
+    async function loadAdminData() {
+      if (!currentSession || currentSession.role !== "admin") return;
+      const headers = { Authorization: `Bearer ${authToken}` };
+
+      const [accRes, subRes] = await Promise.all([
+        fetch(`${getApiUrl()}/api/admin/accounts`, { headers }),
+        fetch(`${getApiUrl()}/api/admin/submissions`, { headers }),
+      ]);
+
+      const accJson = await accRes.json();
+      const accList = document.getElementById("accounts-list");
+      accList.innerHTML = "";
+      if (!accJson.accounts?.length) {
+        accList.innerHTML = `<p style="color:var(--muted); font-size:13px;">Пока нет выданных учёток.</p>`;
+      } else {
+        accJson.accounts.forEach(a => {
+          const div = document.createElement("div");
+          div.className = "list-item";
+          div.innerHTML = `
+            <div>
+              <h4>[${a.nation_tag}] ${a.nation_name}</h4>
+              <p>Логин: <b>${a.username}</b> • Discord: ${a.discord_name || "—"}</p>
+            </div>
+            <button class="btn btn-sm btn-red" type="button">Удалить</button>
+          `;
+          div.querySelector("button").addEventListener("click", async () => {
+            await fetch(`${getApiUrl()}/api/admin/accounts`, {
+              method: "POST",
+              headers: { ...headers, "Content-Type": "application/json" },
+              body: JSON.stringify({ action: "delete", username: a.username }),
+            });
+            loadAdminData();
+          });
+          accList.appendChild(div);
+        });
+      }
+
+      const subJson = await subRes.json();
+      const subList = document.getElementById("submissions-list");
+      subList.innerHTML = "";
+      if (!subJson.submissions?.length) {
+        subList.innerHTML = `<p style="color:var(--muted); font-size:13px;">Новых заявок нет.</p>`;
+      } else {
+        subJson.submissions.forEach(s => {
+          const div = document.createElement("div");
+          div.className = "list-item";
+          const title = s.title || s.name || `${s.note_type}: ${s.from_nation} → ${s.to_nation}`;
+          const text = s.content || s.description || "";
+          div.innerHTML = `
+            <div style="flex:1; min-width:220px;">
+              <h4>[${s.type.toUpperCase()}] ${title}</h4>
+              <p>${text.slice(0, 240)}</p>
+            </div>
+            <div style="display:flex; gap:6px;">
+              <button class="btn btn-sm btn-green" type="button">✅ Одобрить</button>
+              <button class="btn btn-sm btn-red" type="button">❌ Отклонить</button>
+            </div>
+          `;
+          const [okBtn, noBtn] = div.querySelectorAll("button");
+          okBtn.addEventListener("click", () => moderateSub(s.id, true));
+          noBtn.addEventListener("click", () => moderateSub(s.id, false));
+          subList.appendChild(div);
+        });
+      }
+    }
+
+    async function moderateSub(id, approve) {
+      const res = await fetch(`${getApiUrl()}/api/admin/moderate`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${authToken}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ id, approve }),
+      });
+      const json = await res.json();
+      showStatus((json.ok ? "✅ " : "❌ ") + json.message, json.ok);
+      loadAdminData();
+    }
+
+    document.getElementById("form-create-account").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const form = e.target;
+      const body = Object.fromEntries(new FormData(form).entries());
+      body.action = "create";
+      const res = await fetch(`${getApiUrl()}/api/admin/accounts`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${authToken}`, "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const json = await res.json();
+      if (res.ok && json.ok) {
+        showStatus(`✅ Учётка «${body.username}» создана! Можешь выдать лидеру логин «${body.username}» и пароль «${body.password}».`, true);
+        form.reset();
+        loadAdminData();
+      } else {
+        showStatus("❌ " + (json.error || "Ошибка"), false);
+      }
+    });
+
+    document.getElementById("refresh-admin-btn").addEventListener("click", loadAdminData);
+    restoreSession();
   </script>
 </body>
 </html>
