@@ -262,9 +262,10 @@
   </div>
 
   <script>
-    const DEFAULT_API_URL = "http://localhost:8080";
+    const DEFAULT_API_URL = "https://vordex-khmn.onrender.com";
     const apiInput = document.getElementById("api-url");
-    apiInput.value = localStorage.getItem("vordex_api_url") || DEFAULT_API_URL;
+    const savedApi = localStorage.getItem("vordex_api_url");
+    apiInput.value = (!savedApi || savedApi.includes("localhost")) ? DEFAULT_API_URL : savedApi;
     apiInput.addEventListener("change", () => {
       localStorage.setItem("vordex_api_url", apiInput.value.trim().replace(/\/+$/, ""));
     });

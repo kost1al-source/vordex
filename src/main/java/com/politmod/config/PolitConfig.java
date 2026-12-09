@@ -185,8 +185,8 @@ public final class PolitConfig {
 
         BUILDER.push("war");
         BOT_API_URL = BUILDER
-                .comment("Base URL of the VORDEX Discord bot HTTP API (e.g. https://vordex-bot.onrender.com) for war sync & announcements.")
-                .define("botApiUrl", "");
+                .comment("Base URL of the VORDEX Discord bot HTTP API (e.g. https://vordex-khmn.onrender.com) for war sync & announcements.")
+                .define("botApiUrl", "https://vordex-khmn.onrender.com");
         WAR_BATTLE_DURATION_MINUTES = BUILDER
                 .comment("Default duration of a scheduled war battle window in minutes.")
                 .defineInRange("warBattleDurationMinutes", 120, 15, 720);
