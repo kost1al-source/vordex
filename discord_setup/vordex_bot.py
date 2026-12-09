@@ -226,6 +226,116 @@ async def backup_db_to_discord(bot_ref: commands.Bot):
         print(f"[DB] Ошибка сохранения в Discord: {e}")
 
 
+async def apply_safe_permissions(guild: discord.Guild):
+    role_owner = find_role(guild, "главнокомандующий")
+    role_admin = find_role(guild, "админ")
+    role_mod = find_role(guild, "модератор")
+    role_player = find_role(guild, "игрок")
+
+    # 1. Базовые права @everyone (никому не разрешаем @everyone/@here)
+    try:
+        base_perms = discord.Permissions(
+            view_channel=True, read_message_history=True, send_messages=True,
+            send_messages_in_threads=True, create_public_threads=True,
+            embed_links=True, attach_files=True, add_reactions=True,
+            use_external_emojis=True, connect=True, speak=True, stream=True,
+            use_voice_activation=True, change_nickname=True, mention_everyone=False
+        )
+        await guild.default_role.edit(permissions=base_perms, reason="VORDEX perms sync")
+    except Exception as e:
+        print(f"  [!] Права @everyone: {e}")
+
+    # 2. ИНФОРМАЦИЯ — видят все (новички без роли тоже!), писать могут ТОЛЬКО админы/владелец
+    info_ow = {
+        guild.default_role: discord.PermissionOverwrite(
+            view_channel=True, send_messages=False, send_messages_in_threads=False,
+            create_public_threads=False, create_private_threads=False,
+            add_reactions=True, read_message_history=True
+        )
+    }
+    if role_player:
+        info_ow[role_player] = discord.PermissionOverwrite(
+            view_channel=True, send_messages=False, send_messages_in_threads=False,
+            create_public_threads=False, create_private_threads=False,
+            add_reactions=True, read_message_history=True
+        )
+    for r in (role_owner, role_admin):
+        if r:
+            info_ow[r] = discord.PermissionOverwrite(view_channel=True, send_messages=True, manage_messages=True)
+    if role_mod:
+        info_ow[role_mod] = discord.PermissionOverwrite(view_channel=True, manage_messages=True)
+
+    cat_info = find_channel(guild, "информация")
+    if isinstance(cat_info, discord.CategoryChannel):
+        await cat_info.edit(overwrites=info_ow, reason="VORDEX perms sync")
+        for ch in cat_info.channels:
+            await ch.edit(overwrites=info_ow, reason="VORDEX perms sync")
+
+    # 3. ПОЛИТИКА И ДИПЛОМАТИЯ — скрыта до принятия правил; с ролью Игрок только чтение + ветки/реакции
+    pub_ow = {
+        guild.default_role: discord.PermissionOverwrite(view_channel=False)
+    }
+    if role_player:
+        pub_ow[role_player] = discord.PermissionOverwrite(
+            view_channel=True, send_messages=False, create_public_threads=False,
+            send_messages_in_threads=True, add_reactions=True, read_message_history=True,
+            mention_everyone=False
+        )
+    for r in (role_owner, role_admin):
+        if r:
+            pub_ow[r] = discord.PermissionOverwrite(view_channel=True, send_messages=True, manage_messages=True, manage_threads=True)
+    if role_mod:
+        pub_ow[role_mod] = discord.PermissionOverwrite(view_channel=True, manage_messages=True, manage_threads=True)
+
+    cat_pol = find_channel(guild, "политика")
+    if isinstance(cat_pol, discord.CategoryChannel):
+        await cat_pol.edit(overwrites=pub_ow, reason="VORDEX perms sync")
+        for ch in cat_pol.channels:
+            await ch.edit(overwrites=pub_ow, reason="VORDEX perms sync")
+
+    # 4. ФОРУМЫ, ОБЩЕНИЕ, ГОЛОСОВЫЕ — скрыты до принятия правил; с ролью Игрок полный доступ
+    member_ow = {
+        guild.default_role: discord.PermissionOverwrite(view_channel=False)
+    }
+    if role_player:
+        member_ow[role_player] = discord.PermissionOverwrite(
+            view_channel=True, send_messages=True, create_public_threads=True,
+            send_messages_in_threads=True, add_reactions=True, read_message_history=True,
+            connect=True, speak=True, stream=True, mention_everyone=False
+        )
+    for r in (role_owner, role_admin):
+        if r:
+            member_ow[r] = discord.PermissionOverwrite(view_channel=True, send_messages=True, manage_messages=True, manage_threads=True)
+    if role_mod:
+        member_ow[role_mod] = discord.PermissionOverwrite(view_channel=True, send_messages=True, manage_messages=True, manage_threads=True, mute_members=True, move_members=True)
+
+    for cat_kw in ("форум", "общение", "голосовые"):
+        cat = find_channel(guild, cat_kw)
+        if isinstance(cat, discord.CategoryChannel):
+            await cat.edit(overwrites=member_ow, reason="VORDEX perms sync")
+            for ch in cat.channels:
+                if "голосования" in ch.name.lower():
+                    await ch.edit(overwrites=pub_ow, reason="VORDEX perms sync")
+                else:
+                    await ch.edit(overwrites=member_ow, reason="VORDEX perms sync")
+
+    # 5. Закрытая администрация
+    admin_ow = {guild.default_role: discord.PermissionOverwrite(view_channel=False)}
+    if role_player:
+        admin_ow[role_player] = discord.PermissionOverwrite(view_channel=False)
+    for r in (role_owner, role_admin, role_mod):
+        if r:
+            admin_ow[r] = discord.PermissionOverwrite(view_channel=True, send_messages=True, read_message_history=True)
+    cat_admin = find_channel(guild, "администрация")
+    if isinstance(cat_admin, discord.CategoryChannel):
+        await cat_admin.edit(overwrites=admin_ow, reason="VORDEX perms sync")
+        for ch in cat_admin.channels:
+            await ch.edit(overwrites=admin_ow, reason="VORDEX perms sync")
+
+    await ensure_admin_requests_channel(guild)
+    await ensure_db_channel(guild)
+
+
 class AcceptRulesView(discord.ui.View):
     def __init__(self):
         super().__init__(timeout=None)
@@ -250,8 +360,17 @@ class AcceptRulesView(discord.ui.View):
                 return
             try:
                 await member.add_roles(role, reason="Принял правила сервера VORDEX")
-                await interaction.response.send_message("🎉 Правила приняты! Выдана роль **🪖 Игрок**.", ephemeral=True)
+                await interaction.response.send_message("🎉 Правила приняты! Тебе выдана роль **🪖 Игрок** — все каналы открыты!", ephemeral=True)
                 await send_log(guild, f"✅ **{member}** (`{member.id}`) принял правила и получил роль {role.name}.")
+                ch_welcome = find_channel(guild, "общалка")
+                if isinstance(ch_welcome, discord.TextChannel):
+                    emb = discord.Embed(
+                        title="🪖 Новый игрок на сервере VORDEX!",
+                        description=f"Добро пожаловать, **{member.display_name}**! Правила приняты, удачной игры!",
+                        colour=discord.Colour(0xE5B84B)
+                    )
+                    emb.set_thumbnail(url=member.display_avatar.url)
+                    await ch_welcome.send(embed=emb, allowed_mentions=discord.AllowedMentions.none())
             except Exception as e:
                 await interaction.response.send_message(f"❌ Не удалось выдать роль: {e}", ephemeral=True)
 
@@ -726,7 +845,16 @@ def create_bot(enable_members: bool) -> commands.Bot:
 
             return web.json_response({"ok": True, "id": sub_id}, headers=cors)
 
-        for path in ("/api/submit", "/api/login", "/api/me", "/api/nations", "/api/admin/accounts", "/api/admin/submissions", "/api/admin/moderate", "/api/wars", "/api/admin/war", "/api/war/event"):
+        async def handle_admin_fix_perms(request):
+            sess = get_session(request)
+            if not sess or sess["role"] != "admin":
+                return web.json_response({"ok": False, "error": "Требуется вход админа"}, status=403, headers=cors)
+            if not bot.guilds:
+                return web.json_response({"ok": False, "error": "Бот не подключён"}, status=503, headers=cors)
+            await apply_safe_permissions(bot.guilds[0])
+            return web.json_response({"ok": True, "message": "Права каналов и скрытие до принятия правил применены!"}, headers=cors)
+
+        for path in ("/api/submit", "/api/login", "/api/me", "/api/nations", "/api/admin/accounts", "/api/admin/submissions", "/api/admin/moderate", "/api/admin/fix_perms", "/api/wars", "/api/admin/war", "/api/war/event"):
             app.router.add_route("OPTIONS", path, handle_options)
 
         app.router.add_get("/health", handle_health)
@@ -737,6 +865,7 @@ def create_bot(enable_members: bool) -> commands.Bot:
         app.router.add_post("/api/admin/accounts", handle_admin_accounts_post)
         app.router.add_get("/api/admin/submissions", handle_admin_submissions_get)
         app.router.add_post("/api/admin/moderate", handle_admin_moderate)
+        app.router.add_post("/api/admin/fix_perms", handle_admin_fix_perms)
         app.router.add_get("/api/wars", handle_wars_get)
         app.router.add_post("/api/admin/war", handle_admin_war)
         app.router.add_post("/api/war/event", handle_war_event_from_mod)
@@ -759,6 +888,11 @@ def create_bot(enable_members: bool) -> commands.Bot:
         for g in bot.guilds:
             await ensure_admin_requests_channel(g)
             await sync_db_from_discord(g)
+            await apply_safe_permissions(g)
+        try:
+            await bot.tree.sync()
+        except Exception:
+            pass
         print("==========================================")
         print(f"VORDEX Бот запущен: {bot.user}")
         print(f"Серверов: {len(bot.guilds)} | Members Intent: {'ВКЛ' if enable_members else 'ВЫКЛ'}")
@@ -801,29 +935,8 @@ def create_bot(enable_members: bool) -> commands.Bot:
 
     @bot.event
     async def on_member_join(member: discord.Member):
-        guild = member.guild
-        role = find_role(guild, "игрок")
-        if role is not None:
-            try:
-                await member.add_roles(role, reason="Автовыдача роли новому игроку VORDEX")
-            except Exception as e:
-                await send_log(guild, f"⚠️ Не удалось выдать роль новичку `{member}`: {e}")
-        ch_welcome = find_channel(guild, "общалка")
-        if isinstance(ch_welcome, discord.TextChannel):
-            embed = discord.Embed(
-                title="🪖 Новый участник на сервере VORDEX!",
-                description=(
-                    f"Добро пожаловать, **{member.display_name}**!\n"
-                    "Ознакомься с правилами, инструкцией по входу и гайдом по **PolitMod** в разделе **ИНФОРМАЦИЯ**."
-                ),
-                colour=discord.Colour(0xE5B84B)
-            )
-            embed.set_thumbnail(url=member.display_avatar.url)
-            try:
-                await ch_welcome.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
-            except Exception:
-                pass
-        await send_log(guild, f"➕ Зашёл новый участник: **{member}** (`{member.id}`). Выдана роль Игрок.")
+        # Не выдаём роль Игрок сразу — игрок должен нажать кнопку принятия правил в #правила-сервера!
+        await send_log(member.guild, f"➕ Зашёл новый участник: **{member}** (`{member.id}`). Ожидает подтверждения правил.")
 
     @bot.event
     async def on_member_remove(member: discord.Member):

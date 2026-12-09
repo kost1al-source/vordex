@@ -239,9 +239,12 @@
         </form>
 
         <hr style="border:0; border-top:1px solid var(--border); margin:20px 0;" />
-        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; flex-wrap:wrap; gap:8px;">
           <h3 style="margin:0; color:var(--gold);">👥 Учётки лидеров</h3>
-          <button id="refresh-admin-btn" class="btn btn-sm btn-slate" type="button">Обновить</button>
+          <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            <button id="fix-perms-btn" class="btn btn-sm btn-slate" type="button">🔧 Настроить права Discord</button>
+            <button id="refresh-admin-btn" class="btn btn-sm btn-slate" type="button">Обновить</button>
+          </div>
         </div>
         <div id="accounts-list"></div>
 
@@ -619,6 +622,14 @@
     });
 
     document.getElementById("refresh-admin-btn").addEventListener("click", loadAdminData);
+    document.getElementById("fix-perms-btn").addEventListener("click", async () => {
+      const res = await fetch(`${getApiUrl()}/api/admin/fix_perms`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${authToken}` },
+      });
+      const j = await res.json();
+      showStatus((j.ok ? "✅ " : "❌ ") + (j.message || j.error), j.ok);
+    });
     fetch(`${getApiUrl()}/health`).catch(() => {});
     setInterval(() => fetch(`${getApiUrl()}/health`).catch(() => {}), 240000);
     restoreSession().then(() => loadNationsDropdown());
