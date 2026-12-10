@@ -22,10 +22,11 @@ public record PlacementSyncData(
         List<ChunkTerrain> chunks,
         List<PreviewBlock> blocks
 ) {
-    public record ChunkTerrain(int chunkX, int chunkZ, int[] heights, int[] blockIndices) {
+    public record ChunkTerrain(int chunkX, int chunkZ, boolean claimed, int[] heights, int[] blockIndices) {
         public void write(FriendlyByteBuf buf) {
             buf.writeInt(chunkX);
             buf.writeInt(chunkZ);
+            buf.writeBoolean(claimed);
             buf.writeVarIntArray(heights);
             buf.writeVarIntArray(blockIndices);
         }
@@ -33,9 +34,10 @@ public record PlacementSyncData(
         public static ChunkTerrain read(FriendlyByteBuf buf) {
             int cx = buf.readInt();
             int cz = buf.readInt();
+            boolean claimed = buf.readBoolean();
             int[] h = buf.readVarIntArray(256);
             int[] b = buf.readVarIntArray(256);
-            return new ChunkTerrain(cx, cz, h, b);
+            return new ChunkTerrain(cx, cz, claimed, h, b);
         }
     }
 

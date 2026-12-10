@@ -136,7 +136,8 @@ public class BuildingPlacementScreen extends Screen {
     }
 
     private boolean isBlockClaimed(int bx, int bz) {
-        return chunkMap.containsKey(packChunk(bx >> 4, bz >> 4));
+        PlacementSyncData.ChunkTerrain c = chunkMap.get(packChunk(bx >> 4, bz >> 4));
+        return c != null && c.claimed();
     }
 
     private boolean isFootprintValid() {
@@ -214,10 +215,11 @@ public class BuildingPlacementScreen extends Screen {
         RenderSystem.enableDepthTest();
         Lighting.setupFor3DItems();
 
-        int renderRadius = 22;
-        BlockState dirtFill = Blocks.DIRT.defaultBlockState();
+        int renderRadius = 24;
+        BlockState fillerStone = Blocks.COBBLESTONE.defaultBlockState();
+        BlockState fillerDirt = Blocks.DIRT.defaultBlockState();
 
-        // 1. Рендер настоящего поблочного 16x16 рельефа заприваченных чанков
+        // 1. Рендер поблочного 16x16 рельефа с заполнением вертикальных стен/склонов (без дыр!)
         for (PlacementSyncData.ChunkTerrain c : data.chunks()) {
             int cxWorld = c.chunkX() * 16;
             int czWorld = c.chunkZ() * 16;
@@ -237,9 +239,17 @@ public class BuildingPlacementScreen extends Screen {
                     if (Math.abs(wx - targetX) > renderRadius) continue;
 
                     int idx = lz * 16 + lx;
-                    int h = heights[idx] - baseY;
+                    int rawY = heights[idx];
+                    int h = rawY - baseY;
                     int bIdx = indices[idx];
                     BlockState state = (bIdx >= 0 && bIdx < resolvedPalette.length) ? resolvedPalette[bIdx] : Blocks.GRASS_BLOCK.defaultBlockState();
+
+                    // Ищем минимальную высоту среди 4 соседей, чтобы закрыть все стенки домов и обрывов
+                    int minNeighborY = Math.min(
+                            Math.min(sampleSurfaceY(wx - 1, wz), sampleSurfaceY(wx + 1, wz)),
+                            Math.min(sampleSurfaceY(wx, wz - 1), sampleSurfaceY(wx, wz + 1))
+                    );
+                    int fillDown = Math.max(1, Math.min(8, rawY - minNeighborY));
 
                     float relX = wx - targetX - 0.5F;
                     float relY = h - 1.0F;
@@ -248,9 +258,11 @@ public class BuildingPlacementScreen extends Screen {
                     pose.pushPose();
                     pose.translate(relX, relY, relZ);
                     blockRenderer.renderSingleBlock(state, pose, buffers, LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY);
-                    // Подложка на случай перепада высот
-                    pose.translate(0.0F, -1.0F, 0.0F);
-                    blockRenderer.renderSingleBlock(dirtFill, pose, buffers, LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY);
+                    for (int d = 1; d <= fillDown; d++) {
+                        pose.translate(0.0F, -1.0F, 0.0F);
+                        BlockState fillState = (d == 1 && !state.is(Blocks.GRASS_BLOCK)) ? state : (d <= 2 ? fillerDirt : fillerStone);
+                        blockRenderer.renderSingleBlock(fillState, pose, buffers, LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY);
+                    }
                     pose.popPose();
                 }
             }
@@ -278,7 +290,7 @@ public class BuildingPlacementScreen extends Screen {
 
         buffers.endBatch();
 
-        // 3. Полупрозрачная рамка зоны постройки и границ чанков
+        // 3. Аккуратная тонкая рамка по периметру основания здания (без перекрытия стен)
         RenderSystem.enableBlend();
         RenderSystem.defaultBlendFunc();
         RenderSystem.setShader(GameRenderer::getPositionColorShader);
@@ -287,8 +299,17 @@ public class BuildingPlacementScreen extends Screen {
         buf.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
         Matrix4f mat = pose.last().pose();
 
-        int footprintColor = valid ? 0x554ADE80 : 0x77EF4444;
-        emitFlatQuad(buf, mat, originOffX - 0.5F, 0.04F, originOffZ - 0.5F, originOffX + sx - 0.5F, originOffZ + sz - 0.5F, footprintColor);
+        int borderCol = valid ? 0xCC4ADE80 : 0xDDFF4444;
+        float fx0 = originOffX - 0.55F;
+        float fz0 = originOffZ - 0.55F;
+        float fx1 = originOffX + sx - 0.45F;
+        float fz1 = originOffZ + sz - 0.45F;
+        float t = 0.14F;
+        float fy = 0.03F;
+        emitFlatQuad(buf, mat, fx0, fy, fz0, fx1, fz0 + t, borderCol);
+        emitFlatQuad(buf, mat, fx0, fy, fz1 - t, fx1, fz1, borderCol);
+        emitFlatQuad(buf, mat, fx0, fy, fz0, fx0 + t, fz1, borderCol);
+        emitFlatQuad(buf, mat, fx1 - t, fy, fz0, fx1, fz1, borderCol);
 
         tess.end();
         RenderSystem.disableBlend();

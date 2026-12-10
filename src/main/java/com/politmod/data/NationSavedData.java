@@ -1989,35 +1989,56 @@ public final class NationSavedData extends SavedData {
             dimClaims = dimClaims.subList(0, 25);
         }
 
+        // Центрируем 3D-превью на текущем чанке игрока (если запривачен) или первом чанке нации,
+        // и грузим сетку 5x5 чанков вокруг него, чтобы деревни и рельеф не обрезались по краю привата.
         ClaimKey first = dimClaims.get(0);
-        int initX = first.chunkX() * 16 + 8;
-        int initZ = first.chunkZ() * 16 + 8;
+        int centerCx = first.chunkX();
+        int centerCz = first.chunkZ();
         if (nation.getClaims().contains(ClaimKey.of(dim, player.chunkPosition()))) {
-            initX = player.getBlockX();
-            initZ = player.getBlockZ();
+            centerCx = player.getBlockX() >> 4;
+            centerCz = player.getBlockZ() >> 4;
         }
+        int initX = (centerCx == (player.getBlockX() >> 4)) ? player.getBlockX() : centerCx * 16 + 8;
+        int initZ = (centerCz == (player.getBlockZ() >> 4)) ? player.getBlockZ() : centerCz * 16 + 8;
 
         List<String> blockPalette = new ArrayList<>();
         Map<String, Integer> paletteIndex = new HashMap<>();
-        List<PlacementSyncData.ChunkTerrain> terrainList = new ArrayList<>(dimClaims.size());
+        List<PlacementSyncData.ChunkTerrain> terrainList = new ArrayList<>(25);
         BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
-        for (ClaimKey ck : dimClaims) {
-            int[] heights = new int[256];
-            int[] blockIndices = new int[256];
-            int baseX = ck.chunkX() * 16;
-            int baseZ = ck.chunkZ() * 16;
-            for (int lz = 0; lz < 16; lz++) {
-                for (int lx = 0; lx < 16; lx++) {
-                    int wx = baseX + lx;
-                    int wz = baseZ + lz;
-                    int y = level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, wx, wz);
-                    heights[lz * 16 + lx] = y;
-                    cursor.set(wx, Math.max(level.getMinBuildHeight(), y - 1), wz);
-                    var state = level.getBlockState(cursor);
-                    blockIndices[lz * 16 + lx] = BuildingStructureManager.registerPaletteBlock(state.getBlock(), blockPalette, paletteIndex);
+        int minBuildY = level.getMinBuildHeight();
+
+        for (int dcz = -2; dcz <= 2; dcz++) {
+            for (int dcx = -2; dcx <= 2; dcx++) {
+                int cx = centerCx + dcx;
+                int cz = centerCz + dcz;
+                boolean isClaimed = nation.getClaims().contains(new ClaimKey(dim, cx, cz));
+                int[] heights = new int[256];
+                int[] blockIndices = new int[256];
+                int baseX = cx * 16;
+                int baseZ = cz * 16;
+                for (int lz = 0; lz < 16; lz++) {
+                    for (int lx = 0; lx < 16; lx++) {
+                        int wx = baseX + lx;
+                        int wz = baseZ + lz;
+                        int y = level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, wx, wz);
+                        int solidY = Math.max(minBuildY, y - 1);
+                        net.minecraft.world.level.block.state.BlockState foundState = net.minecraft.world.level.block.Blocks.GRASS_BLOCK.defaultBlockState();
+                        // Опускаемся ниже травы/цветов/заборов до реального твёрдого блока или воды
+                        for (int step = 0; step < 6 && solidY > minBuildY; step++) {
+                            cursor.set(wx, solidY, wz);
+                            var st = level.getBlockState(cursor);
+                            if (st.blocksMotion() || !st.getFluidState().isEmpty()) {
+                                foundState = st;
+                                break;
+                            }
+                            solidY--;
+                        }
+                        heights[lz * 16 + lx] = solidY + 1;
+                        blockIndices[lz * 16 + lx] = BuildingStructureManager.registerPaletteBlock(foundState.getBlock(), blockPalette, paletteIndex);
+                    }
                 }
+                terrainList.add(new PlacementSyncData.ChunkTerrain(cx, cz, isClaimed, heights, blockIndices));
             }
-            terrainList.add(new PlacementSyncData.ChunkTerrain(ck.chunkX(), ck.chunkZ(), heights, blockIndices));
         }
 
         String structId = BuildingStructureManager.resolveStructureId(kind, targetId);
