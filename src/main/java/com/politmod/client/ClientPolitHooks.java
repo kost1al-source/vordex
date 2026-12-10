@@ -1,9 +1,11 @@
 package com.politmod.client;
 
 import com.politmod.client.gui.AdminScreen;
+import com.politmod.client.gui.BuildingPlacementScreen;
 import com.politmod.client.gui.FactoryScreen;
 import com.politmod.client.gui.PolitScreen;
 import com.politmod.network.AdminSyncData;
+import com.politmod.network.PlacementSyncData;
 import com.politmod.network.PolitHudData;
 import com.politmod.network.PolitSyncData;
 import net.minecraft.client.Minecraft;
@@ -43,5 +45,9 @@ public final class ClientPolitHooks {
         } else {
             mc.setScreen(new AdminScreen(data, feedback, success));
         }
+    }
+
+    public static void openPlacementScreen(PlacementSyncData data) {
+        Minecraft.getInstance().setScreen(new BuildingPlacementScreen(data));
     }
 }

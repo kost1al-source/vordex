@@ -689,7 +689,7 @@ public class PolitScreen extends Screen {
                                 actionBtnX, ry + 8, actionBtnW, 22,
                                 label,
                                 ButtonStyle.GOLD,
-                                b -> ModNetwork.CHANNEL.sendToServer(C2SFactoryActionPacket.buildFactory(kind))
+                                b -> ModNetwork.CHANNEL.sendToServer(new C2SRequestPlacementPacket("factory", kind.name()))
                         );
                         buildBtn.active = canBuild;
                         addRenderableWidget(buildBtn);
@@ -728,7 +728,13 @@ public class PolitScreen extends Screen {
                                 listBtnX, ry + 8, actionBtnW, 22,
                                 label,
                                 lvl == 0 ? ButtonStyle.GOLD : ButtonStyle.GREEN,
-                                b -> ModNetwork.CHANNEL.sendToServer(new C2SBuildingActionPacket(bld))
+                                b -> {
+                                    if (lvl == 0) {
+                                        ModNetwork.CHANNEL.sendToServer(new C2SRequestPlacementPacket("building", bld.name()));
+                                    } else {
+                                        ModNetwork.CHANNEL.sendToServer(new C2SBuildingActionPacket(bld));
+                                    }
+                                }
                         );
                         upBtn.active = canBuild;
                         addRenderableWidget(upBtn);
@@ -765,7 +771,13 @@ public class PolitScreen extends Screen {
                                     listBtnX, ry + 8, actionBtnW, 22,
                                     label,
                                     curLvl == 0 ? ButtonStyle.GOLD : ButtonStyle.GREEN,
-                                    b -> ModNetwork.CHANNEL.sendToServer(C2SIndustryActionPacket.upgradeSmelter(sIdx))
+                                    b -> {
+                                        if (curLvl == 0) {
+                                            ModNetwork.CHANNEL.sendToServer(new C2SRequestPlacementPacket("smelter", String.valueOf(sIdx)));
+                                        } else {
+                                            ModNetwork.CHANNEL.sendToServer(C2SIndustryActionPacket.upgradeSmelter(sIdx));
+                                        }
+                                    }
                             );
                             upBtn.active = canBuild && !lockedByOrder;
                             addRenderableWidget(upBtn);
@@ -790,7 +802,13 @@ public class PolitScreen extends Screen {
                                     listBtnX, ry + 8, actionBtnW, 22,
                                     label,
                                     curLvl == 0 ? ButtonStyle.GOLD : ButtonStyle.GREEN,
-                                    b -> ModNetwork.CHANNEL.sendToServer(C2SIndustryActionPacket.upgradeProducer(prod))
+                                    b -> {
+                                        if (curLvl == 0) {
+                                            ModNetwork.CHANNEL.sendToServer(new C2SRequestPlacementPacket("producer", prod.name()));
+                                        } else {
+                                            ModNetwork.CHANNEL.sendToServer(C2SIndustryActionPacket.upgradeProducer(prod));
+                                        }
+                                    }
                             );
                             upBtn.active = canBuild;
                             addRenderableWidget(upBtn);

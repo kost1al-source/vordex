@@ -339,5 +339,16 @@
   "politmod.admin.btn.war_start": "▶ Старт",
   "politmod.admin.btn.war_stop": "⏹ Стоп",
   "politmod.gui.declare_war_btn": "⚔ Объявить войну",
-  "politmod.msg.war_portal_link": "⚔ Форма объявления войны на портале: "
+  "politmod.msg.war_portal_link": "⚔ Форма объявления войны на портале: ",
+  "politmod.placement.title": "Размещение постройки (3D)",
+  "politmod.placement.header": "Размещение в 3D: %s",
+  "politmod.placement.cancel": "✕ Отмена",
+  "politmod.placement.rotate": "↻ Поворот (R)",
+  "politmod.placement.confirm": "✔ Построить здесь",
+  "politmod.placement.confirm_cost": "✔ Построить (%s PC)",
+  "politmod.placement.hint": "ЛКМ: вращение • Колёсико: масштаб • WASD/Стрелки: сдвиг • R: поворот",
+  "politmod.placement.out_of_bounds": "Здание выходит за границы ваших заприваченных чанков!",
+  "politmod.msg.placement_no_claims": "Сначала заприватьте хотя бы один чанк в этом измерении.",
+  "politmod.msg.placement_missing_struct": "Файл 3D-структуры здания не найден.",
+  "politmod.msg.placement_out_of_claims": "Здание должно полностью помещаться на ваших чанках."
 }

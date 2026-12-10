@@ -339,5 +339,16 @@
   "politmod.admin.btn.war_start": "▶ Start",
   "politmod.admin.btn.war_stop": "⏹ Stop",
   "politmod.gui.declare_war_btn": "⚔ Declare War",
-  "politmod.msg.war_portal_link": "⚔ War declaration portal: "
+  "politmod.msg.war_portal_link": "⚔ War declaration portal: ",
+  "politmod.placement.title": "3D Building Placement",
+  "politmod.placement.header": "3D Placement: %s",
+  "politmod.placement.cancel": "✕ Cancel",
+  "politmod.placement.rotate": "↻ Rotate (R)",
+  "politmod.placement.confirm": "✔ Build Here",
+  "politmod.placement.confirm_cost": "✔ Build (%s PC)",
+  "politmod.placement.hint": "LMB: rotate • Scroll: zoom • WASD/Arrows: move • R: rotate",
+  "politmod.placement.out_of_bounds": "Building extends outside your claimed chunks!",
+  "politmod.msg.placement_no_claims": "Claim at least one chunk in this dimension first.",
+  "politmod.msg.placement_missing_struct": "Building 3D structure file not found.",
+  "politmod.msg.placement_out_of_claims": "Building must fit inside your claimed territory."
 }

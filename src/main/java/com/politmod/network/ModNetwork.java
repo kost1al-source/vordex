@@ -140,6 +140,24 @@ public final class ModNetwork {
                 .decoder(C2SAdminActionPacket::decode)
                 .consumerMainThread(C2SAdminActionPacket::handle)
                 .add();
+
+        CHANNEL.messageBuilder(C2SRequestPlacementPacket.class, id++, NetworkDirection.PLAY_TO_SERVER)
+                .encoder(C2SRequestPlacementPacket::encode)
+                .decoder(C2SRequestPlacementPacket::decode)
+                .consumerMainThread(C2SRequestPlacementPacket::handle)
+                .add();
+
+        CHANNEL.messageBuilder(S2COpenPlacementPacket.class, id++, NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(S2COpenPlacementPacket::encode)
+                .decoder(S2COpenPlacementPacket::decode)
+                .consumerMainThread(S2COpenPlacementPacket::handle)
+                .add();
+
+        CHANNEL.messageBuilder(C2SConfirmPlacementPacket.class, id++, NetworkDirection.PLAY_TO_SERVER)
+                .encoder(C2SConfirmPlacementPacket::encode)
+                .decoder(C2SConfirmPlacementPacket::decode)
+                .consumerMainThread(C2SConfirmPlacementPacket::handle)
+                .add();
     }
 
     public static void markUiActive(UUID playerId) {
@@ -205,6 +223,24 @@ public final class ModNetwork {
 
     public static void sendOpenAdminMenu(ServerPlayer player) {
         sendAdminSync(player, null);
+    }
+
+    public static void sendOpenPlacement(ServerPlayer player, PlacementSyncData data) {
+        CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), new S2COpenPlacementPacket(data));
+    }
+
+    public static void sendOpenMenuWithFeedback(ServerPlayer player, @Nullable ActionResult result) {
+        markUiActive(player.getUUID());
+        NationSavedData data = NationSavedData.get(player.getServer());
+        PolitSyncData snapshot = data.buildSyncSnapshot(player, player.getServer());
+        CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), new S2COpenPolitMenuPacket(snapshot));
+        if (result != null) {
+            CHANNEL.send(
+                    PacketDistributor.PLAYER.with(() -> player),
+                    new S2CSyncPolitDataPacket(snapshot, true, result.message(), result.success())
+            );
+        }
+        sendHud(player);
     }
 
     public static void sendAdminSync(ServerPlayer player, @Nullable ActionResult result) {

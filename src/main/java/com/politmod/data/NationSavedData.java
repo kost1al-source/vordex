@@ -5,6 +5,7 @@ import com.politmod.integration.BuyerCatalog;
 import com.politmod.integration.MilitaryCatalog;
 import com.politmod.integration.WarBotBridge;
 import com.politmod.network.AdminSyncData;
+import com.politmod.network.PlacementSyncData;
 import com.politmod.network.PolitHudData;
 import com.politmod.network.PolitSyncData;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
@@ -1959,6 +1960,165 @@ public final class NationSavedData extends SavedData {
         int m = sec / 60;
         int s = sec % 60;
         return String.format(java.util.Locale.ROOT, "%02d:%02d", m, s);
+    }
+
+    @javax.annotation.Nullable
+    public PlacementSyncData buildPlacementSnapshot(ServerPlayer player, String kind, String targetId) {
+        Nation nation = getNationByMember(player.getUUID());
+        if (nation == null || nation.getClaims().isEmpty()) {
+            return null;
+        }
+        ServerLevel level = player.serverLevel();
+        ResourceLocation dim = level.dimension().location();
+
+        // Берём заприваченные чанки нации в текущем измерении (до 36 ближайших к игроку)
+        int pCx = player.getBlockX() >> 4;
+        int pCz = player.getBlockZ() >> 4;
+        List<ClaimKey> dimClaims = new ArrayList<>();
+        for (ClaimKey ck : nation.getClaims()) {
+            if (ck.dimension().equals(dim)) {
+                dimClaims.add(ck);
+            }
+        }
+        if (dimClaims.isEmpty()) {
+            return null;
+        }
+        dimClaims.sort(Comparator.comparingInt(c -> (c.chunkX() - pCx) * (c.chunkX() - pCx) + (c.chunkZ() - pCz) * (c.chunkZ() - pCz)));
+        if (dimClaims.size() > 36) {
+            dimClaims = dimClaims.subList(0, 36);
+        }
+
+        ClaimKey first = dimClaims.get(0);
+        int initX = first.chunkX() * 16 + 8;
+        int initZ = first.chunkZ() * 16 + 8;
+        if (nation.getClaims().contains(ClaimKey.of(dim, player.chunkPosition()))) {
+            initX = player.getBlockX();
+            initZ = player.getBlockZ();
+        }
+
+        List<PlacementSyncData.ChunkTerrain> terrainList = new ArrayList<>(dimClaims.size());
+        for (ClaimKey ck : dimClaims) {
+            int[] heights = new int[64];
+            int[] colors = new int[64];
+            int baseX = ck.chunkX() * 16;
+            int baseZ = ck.chunkZ() * 16;
+            for (int lz = 0; lz < 8; lz++) {
+                for (int lx = 0; lx < 8; lx++) {
+                    int wx = baseX + lx * 2;
+                    int wz = baseZ + lz * 2;
+                    int y = level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, wx, wz);
+                    heights[lz * 8 + lx] = y;
+                    var state = level.getBlockState(new BlockPos(wx, Math.max(level.getMinBuildHeight(), y - 1), wz));
+                    colors[lz * 8 + lx] = BuildingStructureManager.colorForBlock(state.getBlock(), state.getBlock().getDescriptionId());
+                }
+            }
+            terrainList.add(new PlacementSyncData.ChunkTerrain(ck.chunkX(), ck.chunkZ(), heights, colors));
+        }
+
+        String structId = BuildingStructureManager.resolveStructureId(kind, targetId);
+        var tpl = BuildingStructureManager.loadTemplate(player.getServer(), structId);
+        var size = tpl != null ? tpl.getSize() : new net.minecraft.core.Vec3i(7, 6, 7);
+        List<PlacementSyncData.PreviewBlock> previewBlocks = BuildingStructureManager.extractPreviewBlocksFromNbt(player.getServer(), structId);
+
+        long cost = 0L;
+        String title = structId;
+        try {
+            switch (kind) {
+                case "factory" -> {
+                    FactoryKind fk = FactoryKind.valueOf(targetId);
+                    cost = fk.getBuildCost();
+                    title = Component.translatable(fk.getTranslationKey()).getString();
+                }
+                case "building" -> {
+                    NationBuilding b = NationBuilding.valueOf(targetId);
+                    cost = b.getCostForNextLevel(0);
+                    title = Component.translatable(b.getTitleKey()).getString();
+                }
+                case "smelter" -> {
+                    int idx = Integer.parseInt(targetId);
+                    cost = Nation.getSmelterCoinCost(idx, 0);
+                    title = Component.translatable("politmod.gui.industry.smelter_name", idx + 1).getString();
+                }
+                case "producer" -> {
+                    ResourceProducer p = ResourceProducer.valueOf(targetId);
+                    cost = p.getCoinCostForNextLevel(0);
+                    title = Component.translatable(p.getTitleKey()).getString();
+                }
+            }
+        } catch (Exception ignored) {
+        }
+
+        return new PlacementSyncData(
+                kind, targetId, title, cost,
+                initX, initZ,
+                size.getX(), size.getY(), size.getZ(),
+                terrainList, previewBlocks
+        );
+    }
+
+    public ActionResult confirmBuildingPlacement(ServerPlayer player, String kind, String targetId, int blockX, int blockZ, int rotationSteps) {
+        Nation nation = getNationByMember(player.getUUID());
+        if (nation == null) {
+            return ActionResult.fail("politmod.msg.not_in_nation");
+        }
+        ServerLevel level = player.serverLevel();
+        ResourceLocation dim = level.dimension().location();
+
+        String structId = BuildingStructureManager.resolveStructureId(kind, targetId);
+        var tpl = BuildingStructureManager.loadTemplate(player.getServer(), structId);
+        if (tpl == null) {
+            return ActionResult.fail("politmod.msg.placement_missing_struct");
+        }
+
+        net.minecraft.world.level.block.Rotation rot = switch (rotationSteps & 3) {
+            case 1 -> net.minecraft.world.level.block.Rotation.CLOCKWISE_90;
+            case 2 -> net.minecraft.world.level.block.Rotation.CLOCKWISE_180;
+            case 3 -> net.minecraft.world.level.block.Rotation.COUNTERCLOCKWISE_90;
+            default -> net.minecraft.world.level.block.Rotation.NONE;
+        };
+        var rotSize = tpl.getSize(rot);
+        int sx = Math.max(1, rotSize.getX());
+        int sz = Math.max(1, rotSize.getZ());
+        int minX = blockX - sx / 2;
+        int minZ = blockZ - sz / 2;
+        int maxX = minX + sx - 1;
+        int maxZ = minZ + sz - 1;
+
+        if (!isBlockClaimedBy(dim, minX, minZ, nation.getId())
+                || !isBlockClaimedBy(dim, maxX, minZ, nation.getId())
+                || !isBlockClaimedBy(dim, minX, maxZ, nation.getId())
+                || !isBlockClaimedBy(dim, maxX, maxZ, nation.getId())
+                || !isBlockClaimedBy(dim, blockX, blockZ, nation.getId())) {
+            return ActionResult.fail("politmod.msg.placement_out_of_claims");
+        }
+
+        ActionResult buyRes;
+        try {
+            buyRes = switch (kind) {
+                case "factory" -> buildFactory(player, FactoryKind.valueOf(targetId));
+                case "building" -> upgradeBuilding(player, NationBuilding.valueOf(targetId));
+                case "smelter" -> upgradeSmelter(player, Integer.parseInt(targetId));
+                case "producer" -> upgradeProducer(player, ResourceProducer.valueOf(targetId));
+                default -> ActionResult.fail("politmod.msg.admin_unknown_action");
+            };
+        } catch (Exception e) {
+            return ActionResult.fail("politmod.msg.admin_unknown_action");
+        }
+
+        if (!buyRes.success()) {
+            return buyRes;
+        }
+
+        int surfaceY = level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, blockX, blockZ);
+        BlockPos origin = new BlockPos(minX, surfaceY, minZ);
+        BuildingStructureManager.placeStructureWithFoundation(level, tpl, origin, rot);
+        setDirty();
+        return buyRes;
+    }
+
+    private boolean isBlockClaimedBy(ResourceLocation dim, int bx, int bz, UUID nationId) {
+        UUID owner = getNationIdAt(dim, bx >> 4, bz >> 4);
+        return nationId.equals(owner);
     }
 
     private void pruneExpiredInvites() {
