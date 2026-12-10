@@ -5,6 +5,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.politmod.config.PolitConfig;
+import com.politmod.data.Nation;
 import com.politmod.data.NationSavedData;
 import net.minecraft.server.MinecraftServer;
 
@@ -36,6 +37,37 @@ public final class WarBotBridge {
         String url = baseUrl.trim().replaceAll("/+$", "") + "/api/war/event";
         JsonObject payload = new JsonObject();
         payload.addProperty("message", message);
+
+        CompletableFuture.runAsync(() -> {
+            try {
+                HttpRequest req = HttpRequest.newBuilder()
+                        .uri(URI.create(url))
+                        .timeout(Duration.ofSeconds(5))
+                        .header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString(payload.toString()))
+                        .build();
+                CLIENT.send(req, HttpResponse.BodyHandlers.discarding());
+            } catch (Exception ignored) {
+            }
+        });
+    }
+
+    public static void syncNationsAsync(MinecraftServer server) {
+        String baseUrl = PolitConfig.BOT_API_URL.get();
+        if (baseUrl == null || baseUrl.isBlank()) {
+            return;
+        }
+        String url = baseUrl.trim().replaceAll("/+$", "") + "/api/nations/sync";
+        NationSavedData data = NationSavedData.get(server);
+        JsonArray arr = new JsonArray();
+        for (Nation n : data.getAllNations()) {
+            JsonObject obj = new JsonObject();
+            obj.addProperty("name", n.getName());
+            obj.addProperty("tag", n.getTag());
+            arr.add(obj);
+        }
+        JsonObject payload = new JsonObject();
+        payload.add("nations", arr);
 
         CompletableFuture.runAsync(() -> {
             try {

@@ -632,7 +632,19 @@
     });
     fetch(`${getApiUrl()}/health`).catch(() => {});
     setInterval(() => fetch(`${getApiUrl()}/health`).catch(() => {}), 240000);
-    restoreSession().then(() => loadNationsDropdown());
+    restoreSession().then(() => {
+      loadNationsDropdown();
+      const params = new URLSearchParams(window.location.search);
+      const tabParam = params.get("tab");
+      if (tabParam && views[tabParam] && tabParam !== "admin") {
+        switchTab(tabParam);
+      }
+      if (params.get("war") === "1") {
+        noteTypeSel.value = "Объявление войны";
+        updateWarFields();
+        loadNationsDropdown();
+      }
+    });
   </script>
 </body>
 </html>

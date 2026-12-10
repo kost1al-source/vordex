@@ -337,5 +337,7 @@
   "politmod.admin.war_none": "Войны: активных/запланированных нет",
   "politmod.admin.war_label": "Война: %s",
   "politmod.admin.btn.war_start": "▶ Старт",
-  "politmod.admin.btn.war_stop": "⏹ Стоп"
+  "politmod.admin.btn.war_stop": "⏹ Стоп",
+  "politmod.gui.declare_war_btn": "⚔ Объявить войну",
+  "politmod.msg.war_portal_link": "⚔ Форма объявления войны на портале: "
 }

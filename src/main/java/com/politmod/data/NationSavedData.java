@@ -324,6 +324,7 @@ public final class NationSavedData extends SavedData {
         }
 
         setDirty();
+        WarBotBridge.syncNationsAsync(creator.getServer());
         Component portalLink = Component.literal("https://kost1al-source.github.io/vordex/portal.html")
                 .withStyle(style -> style
                         .withColor(ChatFormatting.GOLD)

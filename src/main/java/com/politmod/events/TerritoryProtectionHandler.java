@@ -309,6 +309,7 @@ public final class TerritoryProtectionHandler {
         if (warBotPollTicker >= 15) {
             warBotPollTicker = 0;
             WarBotBridge.pollWarsAsync(server);
+            WarBotBridge.syncNationsAsync(server);
         }
     }
 

@@ -18,6 +18,7 @@ SUBMISSIONS_PATH = os.path.join(BASE_DIR, "submissions.json")
 ACCOUNTS_PATH = os.path.join(BASE_DIR, "accounts.json")
 ADMIN_CFG_PATH = os.path.join(BASE_DIR, "admin_config.json")
 WARS_PATH = os.path.join(BASE_DIR, "wars.json")
+MC_NATIONS_PATH = os.path.join(BASE_DIR, "mc_nations.json")
 SESSIONS = {}  # token -> {"role": "admin" | "leader", "username": str}
 
 try:
@@ -778,6 +779,7 @@ def create_bot(enable_members: bool) -> commands.Bot:
 
         async def handle_nations_get(request):
             accounts = load_json(ACCOUNTS_PATH, {})
+            mc_nations = load_json(MC_NATIONS_PATH, [])
             nations = []
             seen = set()
             for v in accounts.values():
@@ -787,7 +789,26 @@ def create_bot(enable_members: bool) -> commands.Bot:
                 if name and label not in seen:
                     seen.add(label)
                     nations.append({"name": name, "tag": tag, "label": label})
+            for v in mc_nations:
+                if not isinstance(v, dict):
+                    continue
+                name = str(v.get("name", "")).strip()
+                tag = str(v.get("tag", "")).strip()
+                label = f"[{tag}] {name}" if tag else name
+                if name and label not in seen:
+                    seen.add(label)
+                    nations.append({"name": name, "tag": tag, "label": label})
             return web.json_response({"ok": True, "nations": nations}, headers=cors)
+
+        async def handle_nations_sync(request):
+            try:
+                body = await request.json()
+            except Exception:
+                return web.json_response({"ok": False}, status=400, headers=cors)
+            items = body.get("nations")
+            if isinstance(items, list):
+                save_json(MC_NATIONS_PATH, items)
+            return web.json_response({"ok": True}, headers=cors)
 
         async def handle_submit(request):
             try:
@@ -855,13 +876,14 @@ def create_bot(enable_members: bool) -> commands.Bot:
             await apply_safe_permissions(bot.guilds[0])
             return web.json_response({"ok": True, "message": "Права каналов и скрытие до принятия правил применены!"}, headers=cors)
 
-        for path in ("/api/submit", "/api/login", "/api/me", "/api/nations", "/api/admin/accounts", "/api/admin/submissions", "/api/admin/moderate", "/api/admin/fix_perms", "/api/wars", "/api/admin/war", "/api/war/event"):
+        for path in ("/api/submit", "/api/login", "/api/me", "/api/nations", "/api/nations/sync", "/api/admin/accounts", "/api/admin/submissions", "/api/admin/moderate", "/api/admin/fix_perms", "/api/wars", "/api/admin/war", "/api/war/event"):
             app.router.add_route("OPTIONS", path, handle_options)
 
         app.router.add_get("/health", handle_health)
         app.router.add_post("/api/login", handle_login)
         app.router.add_get("/api/me", handle_me)
         app.router.add_get("/api/nations", handle_nations_get)
+        app.router.add_post("/api/nations/sync", handle_nations_sync)
         app.router.add_get("/api/admin/accounts", handle_admin_accounts_get)
         app.router.add_post("/api/admin/accounts", handle_admin_accounts_post)
         app.router.add_get("/api/admin/submissions", handle_admin_submissions_get)

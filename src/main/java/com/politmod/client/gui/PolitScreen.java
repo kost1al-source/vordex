@@ -15,12 +15,15 @@ import com.politmod.integration.MilitaryCatalog;
 import com.politmod.network.ModNetwork;
 import com.politmod.network.PolitSyncData;
 import com.politmod.network.packet.*;
+import net.minecraft.ChatFormatting;
+import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractButton;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
@@ -364,6 +367,24 @@ public class PolitScreen extends Screen {
         boolean canClaim = data.nation != null && data.nation.myRole().canClaim();
         if (canClaim) {
             int btnY = bodyY + bodyH - 48;
+            addRenderableWidget(new PolitButton(
+                    infoX + 8, btnY - 23, infoW - 16, 20,
+                    Component.translatable("politmod.gui.declare_war_btn"),
+                    ButtonStyle.RED,
+                    b -> {
+                        String url = "https://kost1al-source.github.io/vordex/portal.html?tab=diplomacy&war=1";
+                        Util.getPlatform().openUri(url);
+                        if (this.minecraft != null && this.minecraft.player != null) {
+                            Component link = Component.literal(url).withStyle(s -> s
+                                    .withColor(ChatFormatting.GOLD)
+                                    .withUnderlined(true)
+                                    .withClickEvent(new ClickEvent(ClickEvent.Action.OPEN_URL, url)));
+                            this.minecraft.player.sendSystemMessage(
+                                    Component.translatable("politmod.msg.war_portal_link").withStyle(ChatFormatting.RED).append(link)
+                            );
+                        }
+                    }
+            ));
             Component claimLabel = data.claimCost > 0
                     ? Component.translatable("politmod.gui.claim_here_cost", data.claimCost)
                     : Component.translatable("politmod.gui.claim_here");

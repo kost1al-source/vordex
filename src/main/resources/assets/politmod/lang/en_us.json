@@ -337,5 +337,7 @@
   "politmod.admin.war_none": "Wars: none active/scheduled",
   "politmod.admin.war_label": "War: %s",
   "politmod.admin.btn.war_start": "▶ Start",
-  "politmod.admin.btn.war_stop": "⏹ Stop"
+  "politmod.admin.btn.war_stop": "⏹ Stop",
+  "politmod.gui.declare_war_btn": "⚔ Declare War",
+  "politmod.msg.war_portal_link": "⚔ War declaration portal: "
 }
