@@ -260,13 +260,15 @@ public final class TerritoryProtectionHandler {
         if (event.phase != TickEvent.Phase.END) {
             return;
         }
+        MinecraftServer server = event.getServer();
+        NationSavedData.get(server).tickBuildingAnimations();
+
         serverSecondTicker++;
         if (serverSecondTicker < 20) {
             return;
         }
         serverSecondTicker = 0;
 
-        MinecraftServer server = event.getServer();
         NationSavedData data = NationSavedData.get(server);
         Set<UUID> activeNations = data.tickFactories(server);
         if (!activeNations.isEmpty()) {

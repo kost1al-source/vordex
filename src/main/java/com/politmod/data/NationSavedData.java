@@ -54,6 +54,7 @@ public final class NationSavedData extends SavedData {
     private final Map<UUID, Long> playerCoins = new HashMap<>();
     private final Map<String, WarRecord> warsById = new LinkedHashMap<>();
     private final Map<ClaimKey, ActiveCapture> activeCaptures = new LinkedHashMap<>();
+    private final List<BuildingStructureManager.AnimatedBuildTask> activeBuilds = new ArrayList<>();
     private int dayCycleSecondsElapsed = 0;
 
     private static final class ActiveCapture {
@@ -1984,8 +1985,8 @@ public final class NationSavedData extends SavedData {
             return null;
         }
         dimClaims.sort(Comparator.comparingInt(c -> (c.chunkX() - pCx) * (c.chunkX() - pCx) + (c.chunkZ() - pCz) * (c.chunkZ() - pCz)));
-        if (dimClaims.size() > 36) {
-            dimClaims = dimClaims.subList(0, 36);
+        if (dimClaims.size() > 25) {
+            dimClaims = dimClaims.subList(0, 25);
         }
 
         ClaimKey first = dimClaims.get(0);
@@ -1996,29 +1997,33 @@ public final class NationSavedData extends SavedData {
             initZ = player.getBlockZ();
         }
 
+        List<String> blockPalette = new ArrayList<>();
+        Map<String, Integer> paletteIndex = new HashMap<>();
         List<PlacementSyncData.ChunkTerrain> terrainList = new ArrayList<>(dimClaims.size());
+        BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
         for (ClaimKey ck : dimClaims) {
-            int[] heights = new int[64];
-            int[] colors = new int[64];
+            int[] heights = new int[256];
+            int[] blockIndices = new int[256];
             int baseX = ck.chunkX() * 16;
             int baseZ = ck.chunkZ() * 16;
-            for (int lz = 0; lz < 8; lz++) {
-                for (int lx = 0; lx < 8; lx++) {
-                    int wx = baseX + lx * 2;
-                    int wz = baseZ + lz * 2;
+            for (int lz = 0; lz < 16; lz++) {
+                for (int lx = 0; lx < 16; lx++) {
+                    int wx = baseX + lx;
+                    int wz = baseZ + lz;
                     int y = level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, wx, wz);
-                    heights[lz * 8 + lx] = y;
-                    var state = level.getBlockState(new BlockPos(wx, Math.max(level.getMinBuildHeight(), y - 1), wz));
-                    colors[lz * 8 + lx] = BuildingStructureManager.colorForBlock(state.getBlock(), state.getBlock().getDescriptionId());
+                    heights[lz * 16 + lx] = y;
+                    cursor.set(wx, Math.max(level.getMinBuildHeight(), y - 1), wz);
+                    var state = level.getBlockState(cursor);
+                    blockIndices[lz * 16 + lx] = BuildingStructureManager.registerPaletteBlock(state.getBlock(), blockPalette, paletteIndex);
                 }
             }
-            terrainList.add(new PlacementSyncData.ChunkTerrain(ck.chunkX(), ck.chunkZ(), heights, colors));
+            terrainList.add(new PlacementSyncData.ChunkTerrain(ck.chunkX(), ck.chunkZ(), heights, blockIndices));
         }
 
         String structId = BuildingStructureManager.resolveStructureId(kind, targetId);
         var tpl = BuildingStructureManager.loadTemplate(player.getServer(), structId);
         var size = tpl != null ? tpl.getSize() : new net.minecraft.core.Vec3i(7, 6, 7);
-        List<PlacementSyncData.PreviewBlock> previewBlocks = BuildingStructureManager.extractPreviewBlocksFromNbt(player.getServer(), structId);
+        List<PlacementSyncData.PreviewBlock> previewBlocks = BuildingStructureManager.extractPreviewBlocksFromNbt(structId, blockPalette, paletteIndex);
 
         long cost = 0L;
         String title = structId;
@@ -2052,8 +2057,14 @@ public final class NationSavedData extends SavedData {
                 kind, targetId, title, cost,
                 initX, initZ,
                 size.getX(), size.getY(), size.getZ(),
-                terrainList, previewBlocks
+                blockPalette, terrainList, previewBlocks
         );
+    }
+
+    public void tickBuildingAnimations() {
+        if (!activeBuilds.isEmpty()) {
+            activeBuilds.removeIf(BuildingStructureManager.AnimatedBuildTask::tick);
+        }
     }
 
     public ActionResult confirmBuildingPlacement(ServerPlayer player, String kind, String targetId, int blockX, int blockZ, int rotationSteps) {
@@ -2111,7 +2122,7 @@ public final class NationSavedData extends SavedData {
 
         int surfaceY = level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, blockX, blockZ);
         BlockPos origin = new BlockPos(minX, surfaceY, minZ);
-        BuildingStructureManager.placeStructureWithFoundation(level, tpl, origin, rot);
+        activeBuilds.add(BuildingStructureManager.createAnimatedBuild(level, structId, tpl, origin, rot));
         setDirty();
         return buyRes;
     }

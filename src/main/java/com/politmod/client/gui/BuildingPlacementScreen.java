@@ -1,5 +1,6 @@
 package com.politmod.client.gui;
 
+import com.mojang.blaze3d.platform.Lighting;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
@@ -11,12 +12,21 @@ import com.politmod.network.ModNetwork;
 import com.politmod.network.PlacementSyncData;
 import com.politmod.network.packet.C2SConfirmPlacementPacket;
 import com.politmod.network.packet.C2SRequestSyncPacket;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractButton;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.renderer.GameRenderer;
+import net.minecraft.client.renderer.LightTexture;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.block.BlockRenderDispatcher;
+import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
 import org.joml.Matrix4f;
 import org.lwjgl.glfw.GLFW;
 
@@ -24,26 +34,29 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * Интерактивный 3D-экран выбора места и поворота здания на заприваченных чанках нации.
+ * Интерактивный 3D-экран выбора места и поворота здания с настоящими текстурами блоков Minecraft.
  */
 public class BuildingPlacementScreen extends Screen {
-    private static final int COL_BG = 0xFF111622;
-    private static final int COL_CARD = 0xFF171C28;
+    private static final int COL_BG = 0xFF0D111A;
+    private static final int COL_PANEL_TOP = 0xFF202636;
+    private static final int COL_PANEL_BOT = 0xFF141824;
+    private static final int COL_CARD = 0xDD151A26;
     private static final int COL_BORDER = 0xFF394258;
     private static final int COL_GOLD = 0xFFE5B84B;
     private static final int COL_TEXT = 0xFFF1F5F9;
     private static final int COL_MUTED = 0xFF9AA6BA;
 
     private final PlacementSyncData data;
+    private final BlockState[] resolvedPalette;
     private final Map<Long, PlacementSyncData.ChunkTerrain> chunkMap = new HashMap<>();
 
     private int targetX;
     private int targetZ;
-    private int rotationSteps = 0; // 0=0, 1=90, 2=180, 3=270
+    private int rotationSteps = 0;
 
     private float camYaw = 45.0F;
-    private float camPitch = 36.0F;
-    private float camScale = 5.5F;
+    private float camPitch = 34.0F;
+    private float camScale = 8.5F;
 
     private int viewX, viewY, viewW, viewH;
     private boolean dragging = false;
@@ -55,6 +68,13 @@ public class BuildingPlacementScreen extends Screen {
         this.data = data;
         this.targetX = data.initialBlockX();
         this.targetZ = data.initialBlockZ();
+
+        this.resolvedPalette = new BlockState[data.blockPalette().size()];
+        for (int i = 0; i < data.blockPalette().size(); i++) {
+            ResourceLocation rl = ResourceLocation.tryParse(data.blockPalette().get(i));
+            var blk = rl != null ? BuiltInRegistries.BLOCK.get(rl) : Blocks.STONE;
+            this.resolvedPalette[i] = blk != null ? blk.defaultBlockState() : Blocks.STONE.defaultBlockState();
+        }
         for (PlacementSyncData.ChunkTerrain c : data.chunks()) {
             chunkMap.put(packChunk(c.chunkX(), c.chunkZ()), c);
         }
@@ -74,28 +94,27 @@ public class BuildingPlacementScreen extends Screen {
         super.init();
         int pad = 12;
         this.viewX = pad;
-        this.viewY = 38;
+        this.viewY = 42;
         this.viewW = this.width - pad * 2;
-        this.viewH = this.height - 86;
+        this.viewH = this.height - 92;
 
-        int barY = this.height - 36;
-        addRenderableWidget(new PlacementButton(pad, barY, 74, 22, Component.translatable("politmod.placement.cancel"), false,
+        int barY = this.height - 38;
+        addRenderableWidget(new PlacementButton(pad, barY, 74, 24, Component.translatable("politmod.placement.cancel"), false,
                 b -> ModNetwork.CHANNEL.sendToServer(new C2SRequestSyncPacket(true))));
 
-        addRenderableWidget(new PlacementButton(pad + 82, barY, 92, 22, Component.translatable("politmod.placement.rotate"), false,
+        addRenderableWidget(new PlacementButton(pad + 80, barY, 96, 24, Component.translatable("politmod.placement.rotate"), false,
                 b -> rotationSteps = (rotationSteps + 1) & 3));
 
-        // Сдвиг позиции кнопками
-        int navX = this.width / 2 - 70;
-        addRenderableWidget(new PlacementButton(navX, barY, 28, 22, Component.literal("◀"), false, b -> moveTarget(-2, 0)));
-        addRenderableWidget(new PlacementButton(navX + 32, barY, 28, 22, Component.literal("▲"), false, b -> moveTarget(0, -2)));
-        addRenderableWidget(new PlacementButton(navX + 64, barY, 28, 22, Component.literal("▼"), false, b -> moveTarget(0, 2)));
-        addRenderableWidget(new PlacementButton(navX + 96, barY, 28, 22, Component.literal("▶"), false, b -> moveTarget(2, 0)));
+        int navX = this.width / 2 - 66;
+        addRenderableWidget(new PlacementButton(navX, barY, 30, 24, Component.literal("◀"), false, b -> moveTarget(-1, 0)));
+        addRenderableWidget(new PlacementButton(navX + 34, barY, 30, 24, Component.literal("▲"), false, b -> moveTarget(0, -1)));
+        addRenderableWidget(new PlacementButton(navX + 68, barY, 30, 24, Component.literal("▼"), false, b -> moveTarget(0, 1)));
+        addRenderableWidget(new PlacementButton(navX + 102, barY, 30, 24, Component.literal("▶"), false, b -> moveTarget(1, 0)));
 
         Component confirmLabel = data.coinCost() > 0
                 ? Component.translatable("politmod.placement.confirm_cost", data.coinCost())
                 : Component.translatable("politmod.placement.confirm");
-        this.confirmBtn = new PlacementButton(this.width - pad - 150, barY, 150, 22, confirmLabel, true, b -> {
+        this.confirmBtn = new PlacementButton(this.width - pad - 156, barY, 156, 24, confirmLabel, true, b -> {
             if (isFootprintValid()) {
                 ModNetwork.CHANNEL.sendToServer(new C2SConfirmPlacementPacket(data.kind(), data.targetId(), targetX, targetZ, rotationSteps));
             }
@@ -134,112 +153,159 @@ public class BuildingPlacementScreen extends Screen {
 
     private int sampleSurfaceY(int bx, int bz) {
         PlacementSyncData.ChunkTerrain c = chunkMap.get(packChunk(bx >> 4, bz >> 4));
-        if (c == null) return 64;
-        int lx = Math.max(0, Math.min(7, (bx & 15) >> 1));
-        int lz = Math.max(0, Math.min(7, (bz & 15) >> 1));
-        return c.heights()[lz * 8 + lx];
+        if (c == null || c.heights().length < 256) return 64;
+        int lx = bx & 15;
+        int lz = bz & 15;
+        return c.heights()[lz * 16 + lx];
     }
 
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        this.renderBackground(g);
         g.fill(0, 0, this.width, this.height, COL_BG);
 
-        // Верхняя полоса
-        g.fill(0, 0, this.width, 32, COL_CARD);
-        g.fill(0, 32, this.width, 33, COL_BORDER);
-        g.drawString(this.font, Component.translatable("politmod.placement.header", data.title()), 14, 12, COL_GOLD, true);
+        // Шапка с градиентом
+        GuiPrimitives.fillRoundedGradient(g, 0, 0, this.width, 36, 0, COL_PANEL_TOP, COL_PANEL_BOT);
+        g.fill(0, 36, this.width, 37, COL_BORDER);
+        g.drawString(this.font, Component.translatable("politmod.placement.header", data.title()), 14, 14, COL_GOLD, true);
 
         boolean valid = isFootprintValid();
         if (confirmBtn != null) {
             confirmBtn.active = valid;
         }
-        String coordStr = String.format("X:%d  Z:%d  (%d°)", targetX, targetZ, rotationSteps * 90);
-        g.drawString(this.font, coordStr, this.width - 14 - this.font.width(coordStr), 12, valid ? 0xFF4ADE80 : 0xFFEF4444, false);
+        String coordStr = String.format("X:%d  Z:%d  |  Чанк [%d, %d]  |  %d°", targetX, targetZ, targetX >> 4, targetZ >> 4, rotationSteps * 90);
+        g.drawString(this.font, coordStr, this.width - 14 - this.font.width(coordStr), 14, valid ? 0xFF4ADE80 : 0xFFEF4444, false);
 
         // Рамка 3D-вьюпорта
-        GuiPrimitives.fillRoundedRect(g, viewX - 1, viewY - 1, viewW + 2, viewH + 2, 4, 0xFF0A0D14);
-        GuiPrimitives.drawRoundedOutline(g, viewX - 1, viewY - 1, viewW + 2, viewH + 2, 4, COL_BORDER);
+        GuiPrimitives.fillRoundedRect(g, viewX - 1, viewY - 1, viewW + 2, viewH + 2, 5, 0xFF090C12);
+        GuiPrimitives.drawRoundedOutline(g, viewX - 1, viewY - 1, viewW + 2, viewH + 2, 5, valid ? COL_BORDER : 0xFF991B1B);
 
         g.enableScissor(viewX, viewY, viewX + viewW, viewY + viewH);
-        render3DScene(g, valid);
+        render3DTexturedScene(g, valid);
         g.disableScissor();
 
-        // Подсказки поверх вьюпорта
-        g.drawString(this.font, Component.translatable("politmod.placement.hint"), viewX + 10, viewY + viewH - 16, COL_MUTED, false);
-        if (!valid) {
-            g.drawCenteredString(this.font, Component.translatable("politmod.placement.out_of_bounds"), this.width / 2, viewY + 10, 0xFFEF4444);
-        }
+        // Инфо-карточка в левом верхнем углу вьюпорта
+        int infoW = 148;
+        int infoH = 54;
+        GuiPrimitives.fillRoundedRect(g, viewX + 8, viewY + 8, infoW, infoH, 4, COL_CARD);
+        GuiPrimitives.drawRoundedOutline(g, viewX + 8, viewY + 8, infoW, infoH, 4, COL_BORDER);
+        g.drawString(this.font, String.format("Размер: %dx%dx%d", getRotSizeX(), data.sizeY(), getRotSizeZ()), viewX + 16, viewY + 15, COL_TEXT, false);
+        g.drawString(this.font, String.format("Чанков: %d | Блоков: %d", data.chunks().size(), data.blocks().size()), viewX + 16, viewY + 28, COL_MUTED, false);
+        g.drawString(this.font, valid ? "✔ Можно строить" : "✕ За границей привата", viewX + 16, viewY + 41, valid ? 0xFF4ADE80 : 0xFFEF4444, false);
+
+        // Нижняя подсказка вьюпорта
+        g.drawString(this.font, Component.translatable("politmod.placement.hint"), viewX + 10, viewY + viewH - 15, COL_MUTED, false);
 
         super.render(g, mouseX, mouseY, partialTick);
     }
 
-    private void render3DScene(GuiGraphics g, boolean valid) {
+    private void render3DTexturedScene(GuiGraphics g, boolean valid) {
         int baseY = sampleSurfaceY(targetX, targetZ);
+        Minecraft mc = Minecraft.getInstance();
+        BlockRenderDispatcher blockRenderer = mc.getBlockRenderer();
+        MultiBufferSource.BufferSource buffers = mc.renderBuffers().bufferSource();
 
         PoseStack pose = g.pose();
         pose.pushPose();
-        pose.translate(viewX + viewW * 0.5F, viewY + viewH * 0.54F, 400.0F);
+        pose.translate(viewX + viewW * 0.5F, viewY + viewH * 0.56F, 500.0F);
         pose.scale(camScale, -camScale, camScale);
         pose.mulPose(Axis.XP.rotationDegrees(camPitch));
         pose.mulPose(Axis.YP.rotationDegrees(camYaw));
 
         RenderSystem.enableDepthTest();
+        Lighting.setupFor3DItems();
+
+        int renderRadius = 22;
+        BlockState dirtFill = Blocks.DIRT.defaultBlockState();
+
+        // 1. Рендер настоящего поблочного 16x16 рельефа заприваченных чанков
+        for (PlacementSyncData.ChunkTerrain c : data.chunks()) {
+            int cxWorld = c.chunkX() * 16;
+            int czWorld = c.chunkZ() * 16;
+            if (cxWorld + 15 < targetX - renderRadius || cxWorld > targetX + renderRadius
+                    || czWorld + 15 < targetZ - renderRadius || czWorld > targetZ + renderRadius) {
+                continue;
+            }
+            int[] heights = c.heights();
+            int[] indices = c.blockIndices();
+            if (heights.length < 256 || indices.length < 256) continue;
+
+            for (int lz = 0; lz < 16; lz++) {
+                int wz = czWorld + lz;
+                if (Math.abs(wz - targetZ) > renderRadius) continue;
+                for (int lx = 0; lx < 16; lx++) {
+                    int wx = cxWorld + lx;
+                    if (Math.abs(wx - targetX) > renderRadius) continue;
+
+                    int idx = lz * 16 + lx;
+                    int h = heights[idx] - baseY;
+                    int bIdx = indices[idx];
+                    BlockState state = (bIdx >= 0 && bIdx < resolvedPalette.length) ? resolvedPalette[bIdx] : Blocks.GRASS_BLOCK.defaultBlockState();
+
+                    float relX = wx - targetX - 0.5F;
+                    float relY = h - 1.0F;
+                    float relZ = wz - targetZ - 0.5F;
+
+                    pose.pushPose();
+                    pose.translate(relX, relY, relZ);
+                    blockRenderer.renderSingleBlock(state, pose, buffers, LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY);
+                    // Подложка на случай перепада высот
+                    pose.translate(0.0F, -1.0F, 0.0F);
+                    blockRenderer.renderSingleBlock(dirtFill, pose, buffers, LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY);
+                    pose.popPose();
+                }
+            }
+        }
+
+        // 2. Рендер настоящих блоков здания из .nbt
+        int sx = Math.max(1, getRotSizeX());
+        int sz = Math.max(1, getRotSizeZ());
+        int originOffX = -sx / 2;
+        int originOffZ = -sz / 2;
+
+        for (PlacementSyncData.PreviewBlock b : data.blocks()) {
+            int pIdx = b.paletteIdx();
+            if (pIdx < 0 || pIdx >= resolvedPalette.length) continue;
+            BlockState state = resolvedPalette[pIdx];
+            if (state.isAir()) continue;
+
+            int rx = transformX(b.dx(), b.dz(), data.sizeX(), data.sizeZ(), rotationSteps);
+            int rz = transformZ(b.dx(), b.dz(), data.sizeX(), data.sizeZ(), rotationSteps);
+            pose.pushPose();
+            pose.translate(originOffX + rx - 0.5F, b.dy(), originOffZ + rz - 0.5F);
+            blockRenderer.renderSingleBlock(state, pose, buffers, LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY);
+            pose.popPose();
+        }
+
+        buffers.endBatch();
+
+        // 3. Полупрозрачная рамка зоны постройки и границ чанков
         RenderSystem.enableBlend();
         RenderSystem.defaultBlendFunc();
         RenderSystem.setShader(GameRenderer::getPositionColorShader);
-
         Tesselator tess = Tesselator.getInstance();
         BufferBuilder buf = tess.getBuilder();
         buf.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
         Matrix4f mat = pose.last().pose();
 
-        // 1. Рендер поверхности заприваченных чанков
-        for (PlacementSyncData.ChunkTerrain c : data.chunks()) {
-            int cxWorld = c.chunkX() * 16;
-            int czWorld = c.chunkZ() * 16;
-            if (Math.abs(cxWorld + 8 - targetX) > 48 || Math.abs(czWorld + 8 - targetZ) > 48) {
-                continue;
-            }
-            for (int lz = 0; lz < 8; lz++) {
-                for (int lx = 0; lx < 8; lx++) {
-                    int idx = lz * 8 + lx;
-                    int h = c.heights()[idx] - baseY;
-                    int col = 0xFF000000 | (c.colors()[idx] & 0xFFFFFF);
-                    // Лёгкая подсветка границы чанка
-                    if (lx == 0 || lz == 0) {
-                        col = blendTint(col, 0xFFE5B84B, 0.22F);
-                    }
-                    float x0 = (cxWorld + lx * 2) - targetX;
-                    float z0 = (czWorld + lz * 2) - targetZ;
-                    float yTop = h;
-                    float yBot = Math.max(-18.0F, yTop - 3.0F);
-                    emitBox(buf, mat, x0, yBot, z0, x0 + 2.0F, yTop, z0 + 2.0F, col);
-                }
-            }
-        }
-
-        // 2. Рендер 3D-призрака здания из .nbt
-        int sx = Math.max(1, getRotSizeX());
-        int sz = Math.max(1, getRotSizeZ());
-        int originOffX = -sx / 2;
-        int originOffZ = -sz / 2;
-        int tint = valid ? 0xFF4ADE80 : 0xFFEF4444;
-
-        for (PlacementSyncData.PreviewBlock b : data.blocks()) {
-            int rx = transformX(b.dx(), b.dz(), data.sizeX(), data.sizeZ(), rotationSteps);
-            int rz = transformZ(b.dx(), b.dz(), data.sizeX(), data.sizeZ(), rotationSteps);
-            float bx = originOffX + rx;
-            float by = b.dy();
-            float bz = originOffZ + rz;
-            int col = blendTint(b.argb(), tint, valid ? 0.18F : 0.45F);
-            emitBox(buf, mat, bx, by, bz, bx + 1.0F, by + 1.0F, bz + 1.0F, col);
-        }
+        int footprintColor = valid ? 0x554ADE80 : 0x77EF4444;
+        emitFlatQuad(buf, mat, originOffX - 0.5F, 0.04F, originOffZ - 0.5F, originOffX + sx - 0.5F, originOffZ + sz - 0.5F, footprintColor);
 
         tess.end();
         RenderSystem.disableBlend();
         RenderSystem.disableDepthTest();
+        Lighting.setupForFlatItems();
         pose.popPose();
+    }
+
+    private static void emitFlatQuad(BufferBuilder buf, Matrix4f m, float x0, float y, float z0, float x1, float z1, int argb) {
+        int a = (argb >>> 24) & 0xFF;
+        int r = (argb >>> 16) & 0xFF;
+        int g = (argb >>> 8) & 0xFF;
+        int b = argb & 0xFF;
+        buf.vertex(m, x0, y, z0).color(r, g, b, a).endVertex();
+        buf.vertex(m, x0, y, z1).color(r, g, b, a).endVertex();
+        buf.vertex(m, x1, y, z1).color(r, g, b, a).endVertex();
+        buf.vertex(m, x1, y, z0).color(r, g, b, a).endVertex();
     }
 
     private static int transformX(int dx, int dz, int sx, int sz, int rot) {
@@ -258,47 +324,6 @@ public class BuildingPlacementScreen extends Screen {
             case 3 -> (sx - 1) - dx;
             default -> dz;
         };
-    }
-
-    private static int blendTint(int baseArgb, int tintArgb, float factor) {
-        int a = (baseArgb >>> 24) & 0xFF;
-        int r = (int) (((baseArgb >>> 16) & 0xFF) * (1 - factor) + ((tintArgb >>> 16) & 0xFF) * factor);
-        int g = (int) (((baseArgb >>> 8) & 0xFF) * (1 - factor) + ((tintArgb >>> 8) & 0xFF) * factor);
-        int b = (int) ((baseArgb & 0xFF) * (1 - factor) + (tintArgb & 0xFF) * factor);
-        return (a << 24) | (r << 16) | (g << 8) | b;
-    }
-
-    private static void emitBox(BufferBuilder buf, Matrix4f m, float x0, float y0, float z0, float x1, float y1, float z1, int argb) {
-        int a = (argb >>> 24) & 0xFF;
-        int r = (argb >>> 16) & 0xFF;
-        int g = (argb >>> 8) & 0xFF;
-        int b = argb & 0xFF;
-
-        // Верх (+Y) — самый светлый
-        quad(buf, m, x0, y1, z0, x0, y1, z1, x1, y1, z1, x1, y1, z0, r, g, b, a);
-        // Низ (-Y)
-        int rD = (int) (r * 0.55F), gD = (int) (g * 0.55F), bD = (int) (b * 0.55F);
-        quad(buf, m, x0, y0, z0, x1, y0, z0, x1, y0, z1, x0, y0, z1, rD, gD, bD, a);
-        // Север (-Z) и Юг (+Z)
-        int rNS = (int) (r * 0.78F), gNS = (int) (g * 0.78F), bNS = (int) (b * 0.78F);
-        quad(buf, m, x0, y0, z0, x0, y1, z0, x1, y1, z0, x1, y0, z0, rNS, gNS, bNS, a);
-        quad(buf, m, x1, y0, z1, x1, y1, z1, x0, y1, z1, x0, y0, z1, rNS, gNS, bNS, a);
-        // Запад (-X) и Восток (+X)
-        int rEW = (int) (r * 0.68F), gEW = (int) (g * 0.68F), bEW = (int) (b * 0.68F);
-        quad(buf, m, x0, y0, z1, x0, y1, z1, x0, y1, z0, x0, y0, z0, rEW, gEW, bEW, a);
-        quad(buf, m, x1, y0, z0, x1, y1, z0, x1, y1, z1, x1, y0, z1, rEW, gEW, bEW, a);
-    }
-
-    private static void quad(BufferBuilder buf, Matrix4f m,
-                             float x1, float y1, float z1,
-                             float x2, float y2, float z2,
-                             float x3, float y3, float z3,
-                             float x4, float y4, float z4,
-                             int r, int g, int b, int a) {
-        buf.vertex(m, x1, y1, z1).color(r, g, b, a).endVertex();
-        buf.vertex(m, x2, y2, z2).color(r, g, b, a).endVertex();
-        buf.vertex(m, x3, y3, z3).color(r, g, b, a).endVertex();
-        buf.vertex(m, x4, y4, z4).color(r, g, b, a).endVertex();
     }
 
     @Override
@@ -320,7 +345,7 @@ public class BuildingPlacementScreen extends Screen {
     public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
         if (dragging) {
             camYaw += (float) dragX * 0.65F;
-            camPitch = Math.max(10.0F, Math.min(82.0F, camPitch + (float) dragY * 0.5F));
+            camPitch = Math.max(12.0F, Math.min(82.0F, camPitch + (float) dragY * 0.5F));
             return true;
         }
         return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
@@ -328,7 +353,7 @@ public class BuildingPlacementScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double delta) {
-        camScale = Math.max(2.0F, Math.min(18.0F, camScale + (float) delta * 0.6F));
+        camScale = Math.max(4.0F, Math.min(22.0F, camScale + (float) delta * 0.8F));
         return true;
     }
 

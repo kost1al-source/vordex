@@ -6,7 +6,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Снимок рельефа заприваченных чанков и 3D-блоков здания для интерактивного экрана размещения.
+ * Снимок поблочного 16x16 рельефа заприваченных чанков и настоящих блоков здания из .nbt.
  */
 public record PlacementSyncData(
         String kind,
@@ -18,36 +18,37 @@ public record PlacementSyncData(
         int sizeX,
         int sizeY,
         int sizeZ,
+        List<String> blockPalette,
         List<ChunkTerrain> chunks,
         List<PreviewBlock> blocks
 ) {
-    public record ChunkTerrain(int chunkX, int chunkZ, int[] heights, int[] colors) {
+    public record ChunkTerrain(int chunkX, int chunkZ, int[] heights, int[] blockIndices) {
         public void write(FriendlyByteBuf buf) {
             buf.writeInt(chunkX);
             buf.writeInt(chunkZ);
             buf.writeVarIntArray(heights);
-            buf.writeVarIntArray(colors);
+            buf.writeVarIntArray(blockIndices);
         }
 
         public static ChunkTerrain read(FriendlyByteBuf buf) {
             int cx = buf.readInt();
             int cz = buf.readInt();
-            int[] h = buf.readVarIntArray(64);
-            int[] c = buf.readVarIntArray(64);
-            return new ChunkTerrain(cx, cz, h, c);
+            int[] h = buf.readVarIntArray(256);
+            int[] b = buf.readVarIntArray(256);
+            return new ChunkTerrain(cx, cz, h, b);
         }
     }
 
-    public record PreviewBlock(int dx, int dy, int dz, int argb) {
+    public record PreviewBlock(int dx, int dy, int dz, int paletteIdx) {
         public void write(FriendlyByteBuf buf) {
             buf.writeVarInt(dx);
             buf.writeVarInt(dy);
             buf.writeVarInt(dz);
-            buf.writeInt(argb);
+            buf.writeVarInt(paletteIdx);
         }
 
         public static PreviewBlock read(FriendlyByteBuf buf) {
-            return new PreviewBlock(buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), buf.readInt());
+            return new PreviewBlock(buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), buf.readVarInt());
         }
     }
 
@@ -61,6 +62,11 @@ public record PlacementSyncData(
         buf.writeVarInt(sizeX);
         buf.writeVarInt(sizeY);
         buf.writeVarInt(sizeZ);
+
+        buf.writeVarInt(blockPalette.size());
+        for (String id : blockPalette) {
+            buf.writeUtf(id, 128);
+        }
 
         buf.writeVarInt(chunks.size());
         for (ChunkTerrain c : chunks) c.write(buf);
@@ -80,6 +86,10 @@ public record PlacementSyncData(
         int sy = buf.readVarInt();
         int sz = buf.readVarInt();
 
+        int pCount = buf.readVarInt();
+        List<String> palette = new ArrayList<>(pCount);
+        for (int i = 0; i < pCount; i++) palette.add(buf.readUtf(128));
+
         int cCount = buf.readVarInt();
         List<ChunkTerrain> chunks = new ArrayList<>(cCount);
         for (int i = 0; i < cCount; i++) chunks.add(ChunkTerrain.read(buf));
@@ -88,6 +98,6 @@ public record PlacementSyncData(
         List<PreviewBlock> blocks = new ArrayList<>(bCount);
         for (int i = 0; i < bCount; i++) blocks.add(PreviewBlock.read(buf));
 
-        return new PlacementSyncData(kind, targetId, title, cost, ix, iz, sx, sy, sz, chunks, blocks);
+        return new PlacementSyncData(kind, targetId, title, cost, ix, iz, sx, sy, sz, palette, chunks, blocks);
     }
 }
